@@ -119,7 +119,14 @@
         "version_mod": "2.3.4",
         "error": null,
         "pending": true,
-        "added": 1795132800
+        "added": 1795132800,
+        "bytes": 18400000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3619862853\\mods\\ZombieBuddy",
+        "description": "Java mod loader for Project Zomboid Build 42. Enables runtime class patching with SHA-256 verification and safe sandboxing.",
+        "used_in": [
+          "Mi partida",
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:3677147974/zdk",
@@ -132,7 +139,13 @@
         "version_mod": "2.3",
         "error": null,
         "pending": false,
-        "added": 1794873600
+        "added": 1794873600,
+        "bytes": 12600000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3677147974\\mods\\zdk",
+        "description": "Build 42 lua mod by Zed (Zed Development Kit).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3709229404/ZBetterModList",
@@ -145,7 +158,13 @@
         "version_mod": "1.0",
         "error": null,
         "pending": false,
-        "added": 1794614400
+        "added": 1794614400,
+        "bytes": 14700000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3709229404\\mods\\ZBetterModList",
+        "description": "Build 42 java mod by Zed (ZBetter Mod List).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3622986450/ZBBetterFPS",
@@ -158,7 +177,14 @@
         "version_mod": "2.4",
         "error": null,
         "pending": false,
-        "added": 1794355200
+        "added": 1794355200,
+        "bytes": 6300000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3622986450\\mods\\ZBBetterFPS",
+        "description": "Build 42 java mod by Zed (ZBBetterFPS).",
+        "used_in": [
+          "Mi partida",
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:3785376350/ZomboidRichPresence",
@@ -171,7 +197,13 @@
         "version_mod": "1.1.2",
         "error": null,
         "pending": false,
-        "added": 1794096000
+        "added": 1794096000,
+        "bytes": 22100000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3785376350\\mods\\ZomboidRichPresence",
+        "description": "Build 42 java mod by kernz (Zomboid Rich Presence).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3787104045/Lugli_FastLoading",
@@ -184,7 +216,13 @@
         "version_mod": "0.9",
         "error": null,
         "pending": false,
-        "added": 1793836800
+        "added": 1793836800,
+        "bytes": 18400000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3787104045\\mods\\Lugli_FastLoading",
+        "description": "Build 42 java mod by ViniciosLugli (Fast Loading).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3396446795/MoodleFramework",
@@ -197,7 +235,14 @@
         "version_mod": null,
         "error": null,
         "pending": false,
-        "added": 1790208000
+        "added": 1790208000,
+        "bytes": 41200000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3396446795\\mods\\MoodleFramework",
+        "description": "Build 42 lua mod by Cyrus (Moodle Framework).",
+        "used_in": [
+          "Mi partida",
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:3508537032/NeatUI_Framework",
@@ -210,7 +255,13 @@
         "version_mod": "1.4",
         "error": null,
         "pending": false,
-        "added": 1788739200
+        "added": 1788739200,
+        "bytes": 3100000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3508537032\\mods\\NeatUI_Framework",
+        "description": "Shared UI foundation for the Neat series of Build 42 interface overhauls.",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3519423422/Neat_Crafting",
@@ -223,7 +274,13 @@
         "version_mod": "2.1",
         "error": null,
         "pending": false,
-        "added": 1787270400
+        "added": 1787270400,
+        "bytes": 4800000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3519423422\\mods\\Neat_Crafting",
+        "description": "Build 42 lua mod by Rocco (Neat Crafting).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3524155612/Neat_Building",
@@ -236,7 +293,14 @@
         "version_mod": "1.2",
         "error": null,
         "pending": false,
-        "added": 1785801600
+        "added": 1785801600,
+        "bytes": 12600000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3524155612\\mods\\Neat_Building",
+        "description": "Build 42 lua mod by Rocco (Neat Building).",
+        "used_in": [
+          "Mi partida",
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:3531765630/TombGothTex",
@@ -249,7 +313,13 @@
         "version_mod": "1.2",
         "error": null,
         "pending": false,
-        "added": 1791676800
+        "added": 1791676800,
+        "bytes": 28900000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3531765630\\mods\\TombGothTex",
+        "description": "Build 42 lua mod by Tomb (Tomb's Player Body - Goth Textures).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3429790870/TombBodyTex",
@@ -262,7 +332,13 @@
         "version_mod": "1.6",
         "error": null,
         "pending": false,
-        "added": 1790208000
+        "added": 1790208000,
+        "bytes": 92400000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3429790870\\mods\\TombBodyTex",
+        "description": "Build 42 lua mod by Tomb (Tomb's Player Body - Textures).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3403490889/SPNCC",
@@ -275,7 +351,14 @@
         "version_mod": null,
         "error": null,
         "pending": false,
-        "added": 1788739200
+        "added": 1788739200,
+        "bytes": 19300000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3403490889\\mods\\SPNCC",
+        "description": "Build 42 lua mod by Spongie (Spongie’s Character Customisation).",
+        "used_in": [
+          "Mi partida",
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:3171167894/damnlib",
@@ -288,7 +371,13 @@
         "version_mod": "1.0",
         "error": null,
         "pending": false,
-        "added": 1787270400
+        "added": 1787270400,
+        "bytes": 7500000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3171167894\\mods\\damnlib",
+        "description": "Build 42 lua mod by Damnathor (damnlib).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3005903549/63beetle",
@@ -301,7 +390,13 @@
         "version_mod": null,
         "error": null,
         "pending": false,
-        "added": 1785801600
+        "added": 1785801600,
+        "bytes": 68400000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3005903549\\mods\\63beetle",
+        "description": "Build 42 vehicle mod by KI5 ('63 Volkswagen Beetle).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3041122351/63Type2Van",
@@ -314,7 +409,14 @@
         "version_mod": null,
         "error": null,
         "pending": false,
-        "added": 1791676800
+        "added": 1791676800,
+        "bytes": 54200000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3041122351\\mods\\63Type2Van",
+        "description": "Build 42 vehicle mod by KI5 ('63 Volkswagen Type 2).",
+        "used_in": [
+          "Mi partida",
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:3447272250/RavenCreekB42",
@@ -327,7 +429,13 @@
         "version_mod": "42.13",
         "error": null,
         "pending": false,
-        "added": 1790208000
+        "added": 1790208000,
+        "bytes": 342500000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3447272250\\mods\\RavenCreekB42",
+        "description": "Large urban port city map expansion rebuilt for Build 42 with multi-story apartments, docks, military checkpoints and loot zones.",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3026723485/SpawnSelector",
@@ -340,7 +448,13 @@
         "version_mod": "1.8",
         "error": null,
         "pending": false,
-        "added": 1788739200
+        "added": 1788739200,
+        "bytes": 12600000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3026723485\\mods\\SpawnSelector",
+        "description": "Build 42 lua mod by Albion (Spawn Selector).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:3258343790/ChainsawB42",
@@ -353,7 +467,14 @@
         "version_mod": "3.0",
         "error": null,
         "pending": false,
-        "added": 1787270400
+        "added": 1787270400,
+        "bytes": 28900000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3258343790\\mods\\ChainsawB42",
+        "description": "Build 42 lua mod by Lowis (Chainsaw B42).",
+        "used_in": [
+          "Mi partida",
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:2991201484/ebfchainsaw",
@@ -366,7 +487,11 @@
         "version_mod": "1.1",
         "error": null,
         "pending": false,
-        "added": 1785801600
+        "added": 1785801600,
+        "bytes": 21800000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\2991201484\\mods\\ebfchainsaw",
+        "description": "Build 42 lua mod by EBF (Electric Brown Fox Chainsaw).",
+        "used_in": []
       },
       {
         "key": "ws:2926455909/LargeProgressIndicator",
@@ -379,7 +504,13 @@
         "version_mod": null,
         "error": null,
         "pending": false,
-        "added": 1791676800
+        "added": 1791676800,
+        "bytes": 19300000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\2926455909\\mods\\LargeProgressIndicator",
+        "description": "Build 42 lua mod by Hypnotoad (Large Progress Indicator).",
+        "used_in": [
+          "Mi partida"
+        ]
       },
       {
         "key": "ws:2458631365/ExpandedHelicopterEvents",
@@ -392,7 +523,11 @@
         "version_mod": "6.4",
         "error": null,
         "pending": false,
-        "added": 1790208000
+        "added": 1790208000,
+        "bytes": 84600000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\2458631365\\mods\\ExpandedHelicopterEvents",
+        "description": "Replaces vanilla helicopter with varied aerial events: military patrols, police raids, supply drops and Samaritan flights.",
+        "used_in": []
       },
       {
         "key": "ws:2392709985/tsarslib",
@@ -405,7 +540,13 @@
         "version_mod": "2.1",
         "error": null,
         "pending": false,
-        "added": 1788739200
+        "added": 1788739200,
+        "bytes": 41200000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\2392709985\\mods\\tsarslib",
+        "description": "Build 42 lua mod by Tsar (Tsar's Common Library).",
+        "used_in": [
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:2313387159/BetterSortCC",
@@ -418,7 +559,13 @@
         "version_mod": "1.3",
         "error": null,
         "pending": false,
-        "added": 1787270400
+        "added": 1787270400,
+        "bytes": 3100000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\2313387159\\mods\\BetterSortCC",
+        "description": "Build 42 lua mod by Blindcoder (Better Sorting).",
+        "used_in": [
+          "Co-op B42"
+        ]
       },
       {
         "key": "ws:3401122334/ArmorPlus",
@@ -431,7 +578,11 @@
         "version_mod": "0.8",
         "error": null,
         "pending": false,
-        "added": 1785801600
+        "added": 1785801600,
+        "bytes": 46200000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\3401122334\\mods\\ArmorPlus",
+        "description": "Build 42 lua mod by Kiwi (Armor Plus).",
+        "used_in": []
       },
       {
         "key": "ws:2335368829/AuthenticZLite",
@@ -444,7 +595,28 @@
         "version_mod": "1.0",
         "error": null,
         "pending": false,
-        "added": 1791676800
+        "added": 1791676800,
+        "bytes": 128400000,
+        "folder": "C:\\Steam\\steamapps\\workshop\\content\\108600\\2335368829\\mods\\AuthenticZLite",
+        "description": "Adds hundreds of lore-friendly outfits, backpacks and zombie archetypes without altering core balance.",
+        "used_in": []
+      },
+      {
+        "key": "local:OldBaseTestMod",
+        "id": "OldBaseTestMod",
+        "name": "Old Base Test Mod (Local)",
+        "author": "Local",
+        "source": "local",
+        "workshop_id": null,
+        "kind": "lua",
+        "version_mod": "0.2",
+        "error": null,
+        "pending": false,
+        "added": 1786000000,
+        "bytes": 15900000,
+        "folder": "C:\\Users\\Player\\Zomboid\\mods\\OldBaseTestMod",
+        "description": "Experimental local sandbox tweak from an older B42 test run. Not referenced in any profile.",
+        "used_in": []
       }
     ]
   },
@@ -466,10 +638,13 @@
     "ok": "C:\\Users\\demo\\AppData\\Roaming\\PZModManager\\registro"
   },
   "workshop_waiting {}": {
-    "ok": []
+    "ok": [
+      3809306528,
+      3622986450
+    ]
   },
   "library_count {}": {
-    "ok": 26
+    "ok": 27
   },
   "featured_read {}": {
     "ok": {
@@ -27400,5 +27575,27 @@
   },
   "profile_friend_guide {\"id\":\"mi-partida\",\"lang\":\"ru\"}": {
     "ok": "=== Памятка для игры вместе: Java survival ===\nВерсия Project Zomboid: 42.23.0\n\n1. ОБЯЗАТЕЛЬНО: Установите ZombieBuddy (нужен КАЖДОМУ игроку, в сборке есть Project Viewpoint):\n   - Подпишитесь на ZombieBuddy: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853\n   - Откройте Настройки → ZombieBuddy в PZ Mod Manager и нажмите «Установить».\n\n2. Импорт профиля (.pzprofile):\n   - Скачайте отправленный файл .pzprofile.\n   - В PZ Mod Manager нажмите «Импорт профиля» и подпишитесь на недостающие моды.\n\nСписок модов в Workshop (2):\n- ZombieBuddy: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853\n- Project Viewpoint: https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528\n"
+  },
+  "workshop_states {\"ids\":[3809306528,3622986450]}": {
+    "ok": [
+      {
+        "id": 3809306528,
+        "subscribed": true,
+        "installed": false,
+        "update": false,
+        "downloading": true,
+        "downloaded": 48200000,
+        "total": 112000000
+      },
+      {
+        "id": 3622986450,
+        "subscribed": true,
+        "installed": true,
+        "update": false,
+        "downloading": false,
+        "downloaded": 24000000,
+        "total": 24000000
+      }
+    ]
   }
 }
