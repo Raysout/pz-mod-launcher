@@ -1,11 +1,22 @@
 import { Theme, Tr } from "theme.slint";
-import { T, Ink, Icon, Mid, Left, Plate, Line, Btn, Press, Ring, Check, Box, Field, Select, Tips, Win, Moving, Measure, Scroll, Fluid, Sheet, Keyed, Keys } from "base.slint";
+import { T, Ink, Icon, Mid, Left, Plate, Line, Btn, Press, Ring, Check, Box, Field, Select, Tips, Win, Moving, Measure, Scroll, Fluid, Sheet, Keyed, Keys, BadgeKind, StatusBadge } from "base.slint";
 import { Search } from "order.slint";
 
-export struct WsItem { id: string, title: string, author: string, summary: string, collection: bool, chosen: bool, standing: int, words: string, people: string, rating: string, builds: string, date: string, initials: string, url: string, pic: image, pictured: bool }
-export struct WsCard { id: string, title: string, sub: string, people: string, missing: string, progress: string, url: string, pic: image, pictured: bool, working: bool, subscribed: bool, written: bool }
+export struct WsItem {
+    id: string, title: string, author: string, summary: string, collection: bool, chosen: bool,
+    standing: int, words: string, people: string, rating: string, builds: string, date: string,
+    initials: string, url: string, pic: image, pictured: bool,
+    in-profile: bool, installed: bool, subscribed: bool, needs-zb: bool, fav: bool,
+}
+export struct WsCard {
+    id: string, title: string, sub: string, people: string, missing: string, progress: string,
+    url: string, pic: image, pictured: bool, working: bool, subscribed: bool, written: bool,
+    in-profile: bool, installed: bool, needs-zb: bool, fav: bool,
+}
 export struct WsReq { title: string, done: bool }
 export struct WsChild { title: string, on: bool, done: bool, url: string, pic: image, pictured: bool }
+export struct WsLocalCol { id: string, name: string, count: int, active: bool, has-card: bool }
+export struct WsCatRow { is-header: bool, raw: string, label: string, on: bool }
 export struct BbLine { text: styled-text, empty: bool, size: float, height: float, code: int, mono: bool, soft: bool, spoiler: int, covered: bool, from: int, to: int }
 export struct BbPiece { above: float, left: float, marks: int, marker: string, line: BbLine }
 export struct BbCell { least: float, most: float, pieces: [BbPiece] }
@@ -13,11 +24,18 @@ export struct BbRow { head: bool, cells: [BbCell] }
 export struct BbBlock { kind: int, outside: float, above: float, below: float, left: float, boxed: int, opens: bool, closes: bool, marks: int, marker: string, line: BbLine, url: string, pic: image, arrived: int, least: float, most: float, rows: [BbRow] }
 
 export global Ws {
-    in property <bool> collections; in-out property <string> text; in property <int> order; in property <bool> searched; in property <[string]> tags; in property <[string]> all-tags; in property <[bool]> tags-on; in-out property <string> link; in property <bool> grid; in-out property <int> menus;
+    in property <bool> collections; in-out property <string> text; in property <int> order; in property <bool> searched;
+    in property <[string]> tags; in property <[string]> all-tags; in property <[bool]> tags-on; in-out property <string> link; in property <bool> grid; in-out property <int> menus;
+    in property <int> list-mode; in property <string> active-col; in property <int> fav-count;
+    in property <[WsLocalCol]> local-cols; in property <[WsCatRow]> cat-rows;
+    in property <int> build-filter; in property <bool> mp-filter; in property <bool> zb-filter; in property <string> zb-note; in property <bool> tags-and;
+    in-out property <bool> creating-col; in-out property <string> new-col-name; in-out property <bool> show-cats: true;
     in property <int> state; in property <string> error; in property <string> nothing; in property <bool> loading; in property <[WsItem]> items; in property <string> page-text; in property <bool> before; in property <bool> after; in-out property <length> top;
-    in-out property <float> wide: 380; in property <int> letter: 13; in property <int> card-state; in property <string> card-error; in property <WsCard> card; in property <[string]> card-tags; in-out property <length> card-top; in property <[string]> profiles; in property <int> target;
+    in-out property <float> wide: 360; in property <int> letter: 13; in property <int> card-state; in property <string> card-error; in property <WsCard> card; in property <[string]> card-tags; in-out property <length> card-top; in property <[string]> profiles; in property <int> target;
     in property <int> reqs-state; in property <[WsReq]> reqs; in property <[WsChild]> children; in property <string> fresh; in property <bool> picked; in property <bool> taken; in property <string> brings; in property <string> brings-new; in-out property <bool> with-needs: true; in property <bool> lacking; in property <[BbBlock]> text-blocks; in property <int> text-of;
     callback entered(); callback gone(); callback reload(); callback open-item(int); callback subscribe-item(int); callback written(); callback search(); callback pick-order(int); callback toggle-tag(string); callback clear-tags(); callback turn(int); callback set-grid-view(bool); callback pick-tab(bool); callback open-link(); callback open-steam(bool); callback open-url(string);
+    callback set-list-mode(int, string); callback set-build-filter(int); callback toggle-mp(); callback toggle-zb();
+    callback toggle-fav-item(int); callback toggle-fav-card(); callback create-col(); callback delete-col(string); callback toggle-card-col(string);
     callback subscribe(bool); callback unsubscribe(); callback pick-target(int); callback open-req(int); callback subscribe-reqs(); callback choose-child(int); callback choose-all(bool); callback subscribe-chosen(bool); callback resize-letter(int); callback widen(float); callback reveal(int);
     callback near(int, bool); callback near-child(int); callback near-picture(int);
 }
@@ -29,12 +47,33 @@ component Pic inherits Rectangle {
     changed alive => { if (self.url != "") { if (self.alive) { Moving.over(self.url); } else { Moving.out(self.url); } } }
 }
 
-component Standing inherits HorizontalLayout {
-    in property <WsItem> i; in property <length> tall: 28px; callback pressed(); spacing: 4px; horizontal-stretch: 0; vertical-stretch: 0;
-    if i.standing == 0 : Btn { height: root.tall; text: Tr.t("ws.subscribe"); clicked => { root.pressed(); } }
-    if i.standing > 1 : Mid { Icon { size: 13px; source: root.i.standing == 2 ? @image-url("icons/download-2.svg") : @image-url("icons/check-2.svg"); tint: root.i.standing == 3 ? Theme.c.ok : Theme.c.ink_2; } }
-    if i.standing > 0 : Mid { T { text: root.i.words; size: 12.5px; tone: root.i.standing == 3 ? Theme.c.ok : Theme.c.ink_2; } }
+component MicroPill inherits Rectangle {
+    in property <string> text; in property <color> fg: Theme.c.ink_2; in property <color> bg: Theme.c.surface_2;
+    width: lbl.natural + 10px; height: 18px; horizontal-stretch: 0; vertical-stretch: 0;
+    Plate { at: root.absolute-position; w: root.width; h: root.height; border-radius: Theme.radius; border-width: Theme.hair; border-color: root.fg.with-alpha(0.32); background: root.bg; }
+    lbl := Ink { x: 5px; y: (18px - self.height) / 2; width: self.natural; text: root.text; size: 10.5px; weight: 600; tone: root.fg; }
 }
+
+component FavBtn inherits Press {
+    in property <bool> on;
+    width: 24px; height: 24px; horizontal-stretch: 0; vertical-stretch: 0;
+    name: on ? Tr.t("ws.fav_remove") : Tr.t("ws.fav_add");
+    tip: self.name;
+    Plate { at: root.absolute-position; w: 24px; h: 24px; border-radius: Theme.radius; background: root.hover ? Theme.c.surface_3 : transparent; }
+    Icon { x: 5px; y: 5px; size: 14px; source: @image-url("icons/star-1_75.svg"); tint: root.on ? Theme.c.accent : root.hover ? Theme.c.ink : Theme.c.ink_3; }
+    if root.ring : Ring { }
+}
+
+component Standing inherits HorizontalLayout {
+    in property <WsItem> i; in property <length> tall: 26px; callback pressed(); spacing: 5px; horizontal-stretch: 0; vertical-stretch: 0;
+    if i.in-profile : Mid { MicroPill { text: Tr.t("ws.badge.in_profile"); fg: Theme.c.accent; bg: Theme.c.accent_soft; } }
+    if !i.in-profile && i.installed : Mid { MicroPill { text: Tr.t("ws.badge.installed"); fg: Theme.c.ok; bg: Theme.c.ok_soft; } }
+    if !i.in-profile && !i.installed && i.subscribed && i.standing != 2 : Mid { MicroPill { text: Tr.t("ws.badge.subscribed"); fg: Theme.c.ink_2; bg: Theme.c.surface_3; } }
+    if i.standing == 0 : Btn { height: root.tall; text: Tr.t("ws.subscribe"); clicked => { root.pressed(); } }
+    if i.standing == 2 : Mid { HorizontalLayout { spacing: 4px; Icon { size: 13px; source: @image-url("icons/download-2.svg"); tint: Theme.c.ink_2; } T { text: root.i.words; size: 12px; tone: Theme.c.ink_2; } } }
+    if i.standing == 1 : Mid { T { text: root.i.words; size: 12px; tone: Theme.c.ink_2; } }
+}
+
 component Tiny inherits HorizontalLayout {
     in property <image> icon; in property <string> text; in property <string> tip; spacing: 4px; alignment: start; height: 16.671875px; visible: text != "";
     if text != "" && root.icon.width > 0 : Mid { Icon { size: 12px; source: root.icon; tint: Theme.c.ink_2; } }
@@ -43,33 +82,49 @@ component Tiny inherits HorizontalLayout {
 }
 
 component Row inherits TouchArea {
-    in property <WsItem> i; in property <int> k; in property <bool> narrow; height: 64px; property <length> acts: narrow ? standing.preferred-width : 150px; property <length> body: self.width - 32px - 56px - 24px - (narrow ? acts : 352px);
+    in property <WsItem> i; in property <int> k; in property <bool> narrow; height: 64px;
+    property <length> right-w: act.width + (narrow ? 12px : 196px);
+    property <length> body: max(120px, self.width - 84px - 16px - right-w);
     property <bool> near: self.absolute-position.y < Win.height + 600px && self.absolute-position.y > -700px; changed near => { Ws.near(k, near); } init => { Ws.near(k, near); } property <string> url: i.url; changed url => { Ws.near(k, near); }
     whole := Press { name: root.i.title; accessible-item-selected: root.i.chosen; clicked => { Ws.open-item(root.k); }
         if root.i.chosen || root.has-hover : Plate { at: parent.absolute-position; w: parent.width; h: 64px; background: root.i.chosen ? Theme.c.accent_soft : Theme.c.surface_2.with-alpha(0.6); }
         if self.ring : Ring { out: -2px; } }
-    Pic { x: 16px; y: 7.5px; width: 56px; height: 48px; url: root.i.url; pic: root.i.pic; here: root.i.pictured; alive: root.has-hover || whole.focused; if root.i.url == "" && root.i.collection : Icon { x: 19px; y: 15px; size: 18px; source: @image-url("icons/layers-1_5.svg"); tint: Theme.c.ink_3; } if root.i.url == "" && !root.i.collection : Ink { x: (56px - self.width) / 2; y: (48px - self.height) / 2; width: self.natural; text: root.i.initials; size: 16px; weight: 600; tone: Theme.c.ink_3; } }
-    title := T { x: 84px; y: 12.015625px; width: min(self.natural, root.body - by.width - 8px); text: root.i.title; weight: 500; } by := T { x: title.x + title.width + 8px; y: title.y + title.base - self.base; width: min(self.natural, root.body * 0.4); text: root.i.author; size: 11.5px; tone: Theme.c.ink_3; }
-    T { x: 84px; y: 32.859375px; width: min(self.natural, root.body); text: root.i.summary; size: 12.5px; tone: Theme.c.ink_2; }
-    if !narrow : Rectangle { x: root.width - 16px - 150px - 12px - 190px; y: (63px - 35.34375px) / 2; width: 190px; height: 35.34375px;
-        Tiny { x: 0; y: 0; icon: @image-url("icons/users-1_75.svg"); text: root.i.people; tip: Tr.t("ws.subscribers"); } Tiny { x: 99px; y: 0; icon: @image-url("icons/thumbs-up-1_75.svg"); text: root.i.rating; tip: Tr.t("ws.rating"); } T { x: 0; y: 18.671875px; width: self.natural; text: root.i.builds; size: 11.5px; weight: 600; tone: Theme.c.ink_2; } T { x: 99px; y: 18.671875px; width: self.natural; text: root.i.date; size: 11.5px; tone: Theme.c.ink_2; } }
-    act := Rectangle { x: root.width - 16px - self.width; y: (63px - self.height) / 2; width: standing.preferred-width; height: standing.preferred-height; standing := Standing { width: self.preferred-width; height: self.preferred-height; i: root.i; tall: 26px; pressed => { Ws.subscribe-item(root.k); } } }
+    Pic { x: 14px; y: 7.5px; width: 56px; height: 48px; url: root.i.url; pic: root.i.pic; here: root.i.pictured; alive: root.has-hover || whole.focused; if root.i.url == "" && root.i.collection : Icon { x: 19px; y: 15px; size: 18px; source: @image-url("icons/layers-1_5.svg"); tint: Theme.c.ink_3; } if root.i.url == "" && !root.i.collection : Ink { x: (56px - self.width) / 2; y: (48px - self.height) / 2; width: self.natural; text: root.i.initials; size: 16px; weight: 600; tone: Theme.c.ink_3; } }
+    HorizontalLayout { x: 80px; y: 11px; width: root.body; height: 20px; spacing: 6px; alignment: start;
+        Mid { T { width: min(self.natural, max(60px, root.body - (root.i.needs-zb ? 40px : 0px) - (root.i.author != "" ? 90px : 0px))); text: root.i.title; weight: 500; } }
+        if root.i.needs-zb : Mid { MicroPill { text: "ZB"; fg: Theme.c.warn; bg: Theme.c.warn_soft; } }
+        if root.i.author != "" : Mid { T { width: min(self.natural, root.body * 0.35); text: root.i.author; size: 11.5px; tone: Theme.c.ink_3; } }
+    }
+    T { x: 80px; y: 33px; width: min(self.natural, root.body); text: root.i.summary; size: 12.5px; tone: Theme.c.ink_2; }
+    if !narrow : Rectangle { x: root.width - 14px - act.width - 12px - 178px; y: (63px - 35.34375px) / 2; width: 178px; height: 35.34375px;
+        Tiny { x: 0; y: 0; icon: @image-url("icons/users-1_75.svg"); text: root.i.people; tip: Tr.t("ws.subscribers"); } Tiny { x: 92px; y: 0; icon: @image-url("icons/thumbs-up-1_75.svg"); text: root.i.rating; tip: Tr.t("ws.rating"); } T { x: 0; y: 18.671875px; width: self.natural; text: root.i.builds; size: 11.5px; weight: 600; tone: Theme.c.ink_2; } T { x: 92px; y: 18.671875px; width: self.natural; text: root.i.date; size: 11.5px; tone: Theme.c.ink_2; } }
+    act := HorizontalLayout { x: root.width - 14px - self.preferred-width; y: (63px - self.preferred-height) / 2; width: self.preferred-width; height: self.preferred-height; spacing: 6px;
+        Mid { FavBtn { on: root.i.fav; clicked => { Ws.toggle-fav-item(root.k); } } }
+        Mid { Standing { i: root.i; tall: 26px; pressed => { Ws.subscribe-item(root.k); } } }
+    }
     Line { x: 0; y: 63px; width: root.width; tone: Theme.c.line.with-alpha(0.55); }
 }
 
 component GridCard inherits TouchArea {
-    in property <WsItem> i; in property <int> k; property <length> w: self.width - 34px; property <length> cover: w * 9 / 16; property <bool> one: data.preferred-width + 6px + standing.preferred-width <= w - 20px; out property <length> foot: 18px + (one ? max(max(16.671875px, standing.preferred-height), 26px) : 22.671875px + standing.preferred-height);
-    min-height: 34px + cover + 8px + 18.84375px + 16.671875px + foot;
+    in property <WsItem> i; in property <int> k; property <length> w: self.width - 28px; property <length> cover: w * 9 / 16;
+    out property <length> foot: 44px;
+    min-height: 28px + cover + 8px + 18.84375px + 16.671875px + foot + 12px;
     property <bool> near: self.absolute-position.y < Win.height + 600px && self.absolute-position.y > -900px; changed near => { Ws.near(k, near); } init => { Ws.near(k, near); } property <string> url: i.url; changed url => { Ws.near(k, near); }
     whole := Press { name: root.i.title; accessible-item-selected: root.i.chosen; clicked => { Ws.open-item(root.k); } if self.ring : Ring { out: 1px; } }
     Plate { at: root.absolute-position; w: root.width; h: root.height; border-radius: 4px; border-width: Theme.hair; border-color: root.i.chosen ? Theme.c.accent : root.has-hover ? Theme.c.line_strong : Theme.c.line; background: root.i.chosen ? Theme.c.accent_soft : Theme.c.surface; animate border-color { duration: Theme.dur; easing: cubic-bezier(0.16, 1, 0.3, 1); } }
-    Rectangle { x: 17px; y: 17px; width: root.w; height: root.cover; background: Theme.c.surface_3; clip: true;
+    Rectangle { x: 14px; y: 14px; width: root.w; height: root.cover; background: Theme.c.surface_3; clip: true;
         if root.i.url != "" : Pic { width: root.w; height: root.cover - 1px; round: 0px; background: Theme.c.surface_3; url: root.i.url; pic: root.i.pic; here: root.i.pictured; alive: root.has-hover || whole.focused; }
         if root.i.url == "" && !root.i.collection : Ink { x: (parent.width - self.width) / 2; y: (parent.height - 1px - self.height) / 2; width: self.natural; text: root.i.initials; size: 28px; weight: 600; tone: Theme.c.ink_3; } if root.i.url == "" && root.i.collection : Icon { x: (parent.width - 22px) / 2; y: (parent.height - 23px) / 2; size: 22px; source: @image-url("icons/layers-1_5.svg"); tint: Theme.c.ink_3; }
+        if root.i.needs-zb : MicroPill { x: 6px; y: 6px; text: "ZB"; fg: Theme.c.warn; bg: Theme.c.warn_soft; }
         Line { x: 0; y: parent.height - self.height; width: parent.width; } }
-    T { x: 27px; y: 25px + root.cover; width: min(self.natural, root.w - 20px); text: root.i.title; weight: 600; } T { x: 27px; y: 43.84375px + root.cover; width: min(self.natural, root.w - 20px); text: root.i.author; size: 11.5px; tone: Theme.c.ink_3; }
-    data := HorizontalLayout { x: 27px; y: root.height - 27px - (root.one ? (root.foot - 18px + 16.671875px) / 2 : root.foot - 18px); width: self.preferred-width; height: 16.671875px; spacing: 4px; if root.i.collection : T { text: root.i.people; num: true; size: 11.5px; tone: Theme.c.ink_2; } if !root.i.collection : Tiny { icon: @image-url("icons/users-1_75.svg"); text: root.i.people; } if root.i.rating != "" : Tiny { icon: @image-url("icons/thumbs-up-1_75.svg"); text: root.i.rating; } }
-    standing := Standing { x: root.one ? root.width - 27px - self.width : 27px; y: root.height - 27px - (root.one ? (root.foot - 18px + self.height) / 2 : self.height); width: self.preferred-width; height: self.preferred-height; i: root.i; pressed => { Ws.subscribe-item(root.k); } }
+    FavBtn { x: root.width - 14px - 24px; y: 18px + root.cover; on: root.i.fav; clicked => { Ws.toggle-fav-item(root.k); } }
+    T { x: 18px; y: 20px + root.cover; width: min(self.natural, root.w - 32px); text: root.i.title; weight: 600; }
+    T { x: 18px; y: 39px + root.cover; width: min(self.natural, root.w - 8px); text: root.i.author; size: 11.5px; tone: Theme.c.ink_3; }
+    data := HorizontalLayout { x: 18px; y: root.height - 44px; width: root.w - 8px; height: 16.671875px; spacing: 6px; alignment: start;
+        if root.i.collection : T { text: root.i.people; num: true; size: 11.5px; tone: Theme.c.ink_2; }
+        if !root.i.collection : Tiny { icon: @image-url("icons/users-1_75.svg"); text: root.i.people; }
+        if root.i.rating != "" : Tiny { icon: @image-url("icons/thumbs-up-1_75.svg"); text: root.i.rating; } }
+    standing := Standing { x: 18px; y: root.height - 24px - 4px; width: min(self.preferred-width, root.w - 8px); height: self.preferred-height; i: root.i; tall: 24px; pressed => { Ws.subscribe-item(root.k); } }
 }
 
 component Pager inherits HorizontalLayout {
@@ -83,11 +138,11 @@ component Items inherits Rectangle {
         all := VerticalLayout { x: 0; y: 0; width: list.inner; height: self.preferred-height; alignment: start;
             if Ws.state == 1 : VerticalLayout { padding: 16px; padding-top: 24px; padding-bottom: 24px; spacing: 12px; HorizontalLayout { spacing: 6px; Mid { Icon { size: 15px; source: @image-url("icons/circle-x-2.svg"); tint: Theme.c.danger; } } T { text: Ws.error; wrap: true; tone: Theme.c.danger; } } Left { spacing: 8px; Btn { primary: true; text: Tr.t("error.retry"); clicked => { Ws.reload(); } } Btn { icon: @image-url("icons/external-link-1_75.svg"); text: Tr.t("ws.open_steam"); clicked => { Ws.open-steam(false); } } } }
             if Ws.state == 2 : VerticalLayout { for i in 9 : Rectangle { height: 64px; property <length> body: self.width - 32px - 56px - 24px - (root.narrow ? 0px : 352px); Rectangle { x: 16px; y: 7.5px; width: 56px; height: 48px; border-radius: 4px; background: Theme.c.surface_2; } Rectangle { x: 84px; y: 16.5px; width: body * 0.4; height: 9px; border-radius: 4px; background: Theme.c.surface_2; } Rectangle { x: 84px; y: 43.5px; width: body * 0.7; height: 9px; border-radius: 4px; background: Theme.c.surface_2; } Line { x: 0; y: 63px; width: parent.width; tone: Theme.c.line.with-alpha(0.55); } } }
-            if Ws.state == 3 : VerticalLayout { padding: 16px; padding-top: 24px; padding-bottom: 24px; spacing: 12px; T { text: Ws.nothing; wrap: true; tone: Theme.c.ink_2; } if Ws.tags.length > 0 : Left { Btn { text: Tr.t("ws.remove_filters"); clicked => { Ws.clear-tags(); } } } }
+            if Ws.state == 3 : VerticalLayout { padding: 16px; padding-top: 24px; padding-bottom: 24px; spacing: 12px; T { text: Ws.nothing; wrap: true; tone: Theme.c.ink_2; } if Ws.list-mode == 0 && (Ws.tags.length > 0 || Ws.zb-filter) : Left { spacing: 8px; if Ws.tags.length > 0 : Btn { text: Tr.t("ws.remove_filters"); clicked => { Ws.clear-tags(); } } if Ws.zb-filter : Btn { text: Tr.t("ws.zb_clear"); clicked => { Ws.toggle-zb(); } } } }
             if Ws.state == 0 && !Ws.grid : VerticalLayout { for i[k] in Ws.items : Row { i: i; k: k; narrow: root.narrow; } }
             if Ws.state == 0 && Ws.grid : cards := VerticalLayout { property <int> cols: max(1, floor((list.inner - 20px) / 202px)); property <length> wide: (list.inner - 32px - (cols - 1) * 12px) / cols; padding: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 12px;
                 for r in ceil(Ws.items.length / cards.cols) : HorizontalLayout { spacing: 12px; alignment: start; for c in min(cards.cols, Ws.items.length - r * cards.cols) : GridCard { width: cards.wide; i: Ws.items[r * cards.cols + c]; k: r * cards.cols + c; } } }
-            if Ws.state == 0 : Pager { } } }
+            if Ws.state == 0 && Ws.list-mode == 0 : Pager { } } }
 }
 
 global Arrows { in-out property <bool> by; }
@@ -108,37 +163,143 @@ component TagsMenu inherits Btn {
                 for t[i] in Ws.all-tags : option := Rectangle { x: 6px + mod(i, 2) * 177px; y: floor(i / 2) * 26px; width: 169px; height: 26px; border-radius: 4px; background: over.has-hover ? Theme.c.surface_2 : transparent; Check { x: 6px; y: 3px; width: 157px; gap: 6px; text: t; on: Ws.tags-on[i]; toggled => { Ws.toggle-tag(t); } } over := TouchArea { mouse-cursor: pointer; clicked => { Ws.toggle-tag(t); } } } } } } }
 }
 component Chip inherits Press {
-    in property <string> text; name: text; tip: Tr.t("ws.remove_tag"); width: 34px + label.natural; height: 24px; horizontal-stretch: 0; vertical-stretch: 0;
-    Plate { at: root.absolute-position; w: root.width; h: 24px; border-radius: 12px; border-width: Theme.hair; border-color: Theme.c.line_strong; background: Theme.c.surface; }
-    label := Ink { x: 9px; y: (24px - self.height) / 2; width: self.natural; text: root.text; size: 11.5px; } Icon { x: root.width - 21px; y: 6px; size: 12px; source: @image-url("icons/circle-x-2.svg"); tint: Theme.c.ink_3; } if root.ring : Ring { }
+    in property <string> text; name: text; tip: Tr.t("ws.remove_tag"); width: 34px + label.natural; height: 22px; horizontal-stretch: 0; vertical-stretch: 0;
+    Plate { at: root.absolute-position; w: root.width; h: 22px; border-radius: 11px; border-width: Theme.hair; border-color: Theme.c.line_strong; background: Theme.c.surface; }
+    label := Ink { x: 9px; y: (22px - self.height) / 2; width: self.natural; text: root.text; size: 11.5px; } Icon { x: root.width - 20px; y: 5px; size: 12px; source: @image-url("icons/circle-x-2.svg"); tint: Theme.c.ink_3; } if root.ring : Ring { }
+}
+component FilterPill inherits Press {
+    in property <string> text; in property <bool> on; in property <color> active-fg: Theme.c.accent; in property <color> active-bg: Theme.c.accent_soft;
+    name: text; height: 24px; width: lbl.natural + 16px; horizontal-stretch: 0; vertical-stretch: 0;
+    accessible-checkable: true; accessible-checked: on;
+    Plate {
+        at: root.absolute-position; w: root.width; h: root.height;
+        border-radius: Theme.radius; border-width: Theme.hair;
+        border-color: root.on ? root.active-fg.with-alpha(0.55) : root.hover ? Theme.c.line_strong : Theme.c.line;
+        background: root.on ? root.active-bg : root.hover ? Theme.c.surface_2 : Theme.c.surface;
+    }
+    lbl := Ink { x: 8px; y: (24px - self.height) / 2; width: self.natural; text: root.text; size: 11.5px; weight: root.on ? 600 : 500; tone: root.on ? root.active-fg : Theme.c.ink_2; }
+    if root.ring : Ring { }
 }
 component Mode inherits Press {
     in property <image> icon; in property <bool> on; tip: self.name; width: 30px; height: 26px; accessible-role: radio-button; accessible-checked: on;
     Rectangle { background: root.on ? Theme.c.surface_3 : Theme.c.surface; } Icon { x: 7.5px; y: 5.5px; size: 15px; source: root.icon; tint: root.on ? Theme.c.ink : Theme.c.ink_2; } if root.ring : Ring { out: -2px; }
 }
 
+component SideNavBtn inherits Press {
+    in property <string> label; in property <string> count; in property <bool> on; in property <image> icon;
+    name: label; height: 28px; horizontal-stretch: 1; vertical-stretch: 0;
+    Plate { at: root.absolute-position; w: root.width; h: root.height; border-radius: Theme.radius; background: root.on ? Theme.c.accent_soft : root.hover ? Theme.c.surface_2 : transparent; }
+    if root.icon.width > 0 : Icon { x: 8px; y: 7px; size: 14px; source: root.icon; tint: root.on ? Theme.c.accent : Theme.c.ink_2; }
+    T { x: root.icon.width > 0 ? 28px : 8px; y: (28px - self.height) / 2; width: root.width - self.x - (root.count != "" ? cnt.natural + 16px : 8px); text: root.label; size: 12px; weight: root.on ? 600 : 400; tone: root.on ? Theme.c.accent : Theme.c.ink; }
+    cnt := Ink { visible: root.count != ""; x: root.width - 8px - self.natural; y: (28px - self.height) / 2; width: self.natural; text: root.count; num: true; size: 11px; tone: root.on ? Theme.c.accent : Theme.c.ink_3; }
+    if root.ring : Ring { out: -1px; }
+}
+
+component CatSidebar inherits Rectangle {
+    background: Theme.c.surface;
+    list := Fluid { x: 0; y: 0; width: root.width - Theme.hair; height: root.height; content: all.preferred-height;
+        all := VerticalLayout { x: 0; y: 0; width: list.inner; padding: 10px; spacing: 4px; alignment: start;
+            T { text: Tr.t("ws.my_lists"); size: 11px; weight: 600; tone: Theme.c.ink_3; }
+            SideNavBtn { label: Tr.t("ws.all_workshop"); on: Ws.list-mode == 0; icon: @image-url("icons/store-1_75.svg"); clicked => { Ws.set-list-mode(0, ""); } }
+            SideNavBtn { label: Tr.t("ws.favorites"); count: Ws.fav-count > 0 ? Ws.fav-count : ""; on: Ws.list-mode == 1; icon: @image-url("icons/star-1_75.svg"); clicked => { Ws.set-list-mode(1, ""); } }
+            for c in Ws.local-cols : Rectangle { height: 28px; vertical-stretch: 0;
+                col-btn := Press { x: 0; y: 0; width: parent.width - 22px; height: 28px; name: c.name; clicked => { Ws.set-list-mode(2, c.id); }
+                    Plate { at: parent.absolute-position; w: parent.width + 22px; h: 28px; border-radius: Theme.radius; background: c.active ? Theme.c.accent_soft : col-btn.hover || del.hover ? Theme.c.surface_2 : transparent; }
+                    Icon { x: 8px; y: 7px; size: 13px; source: @image-url("icons/layers-1_5.svg"); tint: c.active ? Theme.c.accent : Theme.c.ink_2; }
+                    T { x: 26px; y: (28px - self.height) / 2; width: parent.width - 28px - cn.natural - 6px; text: c.name; size: 12px; weight: c.active ? 600 : 400; tone: c.active ? Theme.c.accent : Theme.c.ink; }
+                    cn := Ink { x: parent.width - 4px - self.natural; y: (28px - self.height) / 2; width: self.natural; text: c.count; num: true; size: 11px; tone: c.active ? Theme.c.accent : Theme.c.ink_3; }
+                    if col-btn.ring : Ring { out: -1px; }
+                }
+                del := Press { x: parent.width - 22px; y: 2px; width: 20px; height: 24px; name: Tr.t("ws.col_delete") + ": " + c.name; tip: Tr.t("ws.col_delete"); clicked => { Ws.delete-col(c.id); }
+                    Icon { x: 4px; y: 6px; size: 12px; source: @image-url("icons/x-2.svg"); tint: del.hover ? Theme.c.danger : Theme.c.ink_3; }
+                    if del.ring : Ring { out: -1px; }
+                }
+            }
+            if !Ws.creating-col : Left { padding-top: 2px; Btn { subtle: true; height: 24px; pad: 6px; size: 11.5px; icon: @image-url("icons/plus-2.svg"); icon-size: 12px; text: Tr.t("ws.col_new"); clicked => { Ws.creating-col = true; } } }
+            if Ws.creating-col : VerticalLayout { padding-top: 4px; spacing: 4px;
+                Field { height: 26px; width: list.inner - 20px; name: Tr.t("ws.col_name"); placeholder: Tr.t("ws.col_name"); text <=> Ws.new-col-name; accepted => { Ws.create-col(); } cancelled => { Ws.creating-col = false; } init => { self.take-focus(); } }
+                HorizontalLayout { spacing: 4px; alignment: start;
+                    Btn { primary: true; height: 24px; pad: 8px; size: 11.5px; text: Tr.t("ws.col_create"); enabled: Ws.new-col-name != ""; clicked => { Ws.create-col(); } }
+                    Btn { subtle: true; height: 24px; pad: 6px; size: 11.5px; text: Tr.t("common.cancel"); clicked => { Ws.creating-col = false; } }
+                }
+            }
+
+            Rectangle { height: 6px; vertical-stretch: 0; }
+            Line { }
+            Rectangle { height: 4px; vertical-stretch: 0; }
+            T { text: Tr.t("ws.categories"); size: 11px; weight: 600; tone: Theme.c.ink_3; }
+            T { width: list.inner - 20px; text: Tr.t("ws.tags_and_hint"); size: 11px; wrap: true; tone: Theme.c.ink_3; }
+            for r in Ws.cat-rows : Rectangle { height: r.is-header ? 24px : 26px; vertical-stretch: 0;
+                if r.is-header : T { x: 4px; y: 7px; width: parent.width - 8px; text: r.label; size: 11px; weight: 600; tone: Theme.c.ink_2; }
+                if !r.is-header : tag-row := Press { x: 0; y: 0; width: parent.width; height: 26px; name: r.label; accessible-checkable: true; accessible-checked: r.on; clicked => { Ws.toggle-tag(r.raw); }
+                    Plate { at: parent.absolute-position; w: parent.width; h: 26px; border-radius: Theme.radius; background: r.on ? Theme.c.accent_soft : tag-row.hover ? Theme.c.surface_2 : transparent; }
+                    if r.on : Icon { x: 8px; y: 7px; size: 12px; source: @image-url("icons/check-2.svg"); tint: Theme.c.accent; }
+                    T { x: r.on ? 24px : 10px; y: (26px - self.height) / 2; width: parent.width - self.x - 6px; text: r.label; size: 12px; weight: r.on ? 600 : 400; tone: r.on ? Theme.c.accent : Theme.c.ink_2; }
+                    if tag-row.ring : Ring { out: -1px; }
+                }
+            }
+        }
+    }
+    Line { x: root.width - Theme.hair; y: 0; width: Theme.hair; height: root.height; }
+}
+
+component Act inherits Rectangle {
+    in property <string> text; in property <image> icon; in property <bool> primary; in property <bool> subtle; in property <bool> danger; in property <bool> on; in property <bool> enabled: true; callback clicked();
+    width: b.preferred-width; height: 28px; horizontal-stretch: 0; vertical-stretch: 0;
+    b := Btn { x: 0; width: self.preferred-width; text: root.text; icon: root.icon; primary: root.primary; subtle: root.subtle; danger: root.danger; on: root.on; enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
 component Main inherits Rectangle {
-    property <bool> narrow: self.width <= 760px; background: Theme.c.ground;
+    property <bool> narrow: self.width <= 760px;
+    property <bool> cats-visible: Ws.show-cats && self.width >= 520px;
+    property <length> cats-w: cats-visible ? 188px : 0px;
+    background: Theme.c.ground;
     VerticalLayout {
         head := Rectangle { height: 54.421875px + text.height + 8px + Theme.hair; vertical-stretch: 0; background: Theme.c.surface;
             title := T { x: 16px; y: 14px; width: self.natural; text: Tr.t("ws.title"); size: 24px; weight: 600; lh: 34.796875px; }
-            HorizontalLayout { x: 36px + title.natural; y: 23.421875px; width: self.preferred-width; height: 28px; spacing: 4px; accessible-role: tab-list; FocusScope { focus-on-click: false; focus-on-tab-navigation: false; key-pressed(e) => { if (e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.UpArrow || e.text == Key.DownArrow || e.text == Key.Home || e.text == Key.End) { Arrows.by = true; Ws.pick-tab(e.text == Key.Home ? false : e.text == Key.End ? true : !Ws.collections); return accept; } reject } HorizontalLayout { spacing: 4px; Tab { text: Tr.t("ws.mods"); on: !Ws.collections; clicked => { Ws.pick-tab(false); } } Tab { text: Tr.t("ws.collections"); on: Ws.collections; clicked => { Ws.pick-tab(true); } } } } }
+            HorizontalLayout { x: 36px + title.natural; y: 23.421875px; width: self.preferred-width; height: 28px; spacing: 4px; accessible-role: tab-list; FocusScope { focus-on-click: false; focus-on-tab-navigation: false; key-pressed(e) => { if (e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.UpArrow || e.text == Key.DownArrow || e.text == Key.Home || e.text == Key.End) { Arrows.by = true; Ws.pick-tab(e.text == Key.Home ? false : e.text == Key.End ? true : !Ws.collections); return accept; } reject } HorizontalLayout { spacing: 4px; Tab { text: Tr.t("ws.mods"); on: !Ws.collections && Ws.list-mode == 0; clicked => { Ws.set-list-mode(0, ""); Ws.pick-tab(false); } } Tab { text: Tr.t("ws.collections"); on: Ws.collections && Ws.list-mode == 0; clicked => { Ws.set-list-mode(0, ""); Ws.pick-tab(true); } } } } }
             text := T { x: 16px; y: 54.421875px; width: root.width - 32px; text: Tr.t("ws.text"); size: 12.5px; wrap: true; tone: Theme.c.ink_2; }
             Line { x: 0; y: parent.height - self.height; width: parent.width; } }
-        Rectangle { height: tools.preferred-height + 16px + Theme.hair; vertical-stretch: 0;
-            tools := FlexboxLayout { x: 16px; y: 8px; width: root.width - 32px; height: self.preferred-height; spacing: 8px; alignment: stretch; cross-axis-alignment: center; cross-axis-line-alignment: start;
-                Search { width: root.narrow ? 200px : 240px; placeholder: Tr.t(Ws.collections ? "ws.search_col" : "lib.search"); name: Tr.t(Ws.collections ? "ws.search_col" : "ws.search"); text <=> Ws.text; changed-text => { Ws.written(); } accepted => { Ws.search(); } }
-                order := Select { width: self.preferred-width; name: Tr.t("ws.order"); enabled: !Ws.searched; options: [Tr.t("ws.o.trend"), Tr.t("ws.o.most_subscribed"), Tr.t("ws.o.recent"), Tr.t("ws.o.votes")]; current: Ws.order; picked(i) => { Ws.pick-order(i); } }
-                TagsMenu { }
-                for t in Ws.tags : Chip { text: t; clicked => { Ws.toggle-tag(t); } }
-                Rectangle { horizontal-stretch: 1; min-width: 62px; preferred-width: 62px; height: 28px;
-                    modes := Rectangle { x: parent.width - 62px; width: 62px; height: 28px; Mode { x: 1px; y: 1px; icon: @image-url("icons/list-1_75.svg"); name: Tr.t("ws.view_list"); on: !Ws.grid; clicked => { Ws.set-grid-view(false); } } Mode { x: 31px; y: 1px; icon: @image-url("icons/layout-grid-1_75.svg"); name: Tr.t("ws.view_grid"); on: Ws.grid; clicked => { Ws.set-grid-view(true); } Line { x: 0; y: 0; width: Theme.hair; height: 26px; tone: Theme.c.line_strong; } }
-                        Plate { at: modes.absolute-position; w: 62px; h: 28px; border-radius: 4px; border-width: Theme.hair; border-color: Theme.c.line_strong; } } }
-                if Ws.collections : Rectangle { horizontal-stretch: 0; width: 236px + link-go.preferred-width; height: 28px; Field { x: 0; width: 230px; placeholder: Tr.t("ws.link"); name: Tr.t("ws.link"); text <=> Ws.link; accepted => { if (Ws.link != "") { Ws.open-link(); } } } link-go := Btn { x: 236px; width: self.preferred-width; text: Tr.t("ws.open"); enabled: Ws.link != ""; clicked => { Ws.open-link(); } } } }
-            Line { x: 0; y: parent.height - self.height; width: parent.width; } }
-        Items { narrow: root.narrow; vertical-stretch: 1; } }
-}
 
+        Rectangle { height: tools-col.preferred-height + 16px + Theme.hair; vertical-stretch: 0;
+            tools-col := VerticalLayout { x: 16px; y: 8px; width: root.width - 32px; spacing: 8px; alignment: start;
+                tools := FlexboxLayout { width: parent.width; height: self.preferred-height; spacing: 8px; alignment: stretch; cross-axis-alignment: center; cross-axis-line-alignment: start;
+                    Act { icon: @image-url("icons/list-1_75.svg"); text: Tr.t("ws.categories"); on: root.cats-visible; clicked => { Ws.show-cats = !Ws.show-cats; } }
+                    Search { width: root.narrow ? 180px : 220px; placeholder: Tr.t(Ws.collections ? "ws.search_col" : "lib.search"); name: Tr.t(Ws.collections ? "ws.search_col" : "ws.search"); text <=> Ws.text; changed-text => { Ws.written(); } accepted => { Ws.search(); } }
+                    if Ws.list-mode == 0 : order := Select { width: self.preferred-width; name: Tr.t("ws.order"); enabled: !Ws.searched; options: [Tr.t("ws.o.trend"), Tr.t("ws.o.most_subscribed"), Tr.t("ws.o.recent"), Tr.t("ws.o.votes")]; current: Ws.order; picked(i) => { Ws.pick-order(i); } }
+                    if Ws.list-mode == 0 : TagsMenu { }
+                    Rectangle { horizontal-stretch: 1; min-width: 62px; preferred-width: 62px; height: 28px;
+                        modes := Rectangle { x: parent.width - 62px; width: 62px; height: 28px; Mode { x: 1px; y: 1px; icon: @image-url("icons/list-1_75.svg"); name: Tr.t("ws.view_list"); on: !Ws.grid; clicked => { Ws.set-grid-view(false); } } Mode { x: 31px; y: 1px; icon: @image-url("icons/layout-grid-1_75.svg"); name: Tr.t("ws.view_grid"); on: Ws.grid; clicked => { Ws.set-grid-view(true); } Line { x: 0; y: 0; width: Theme.hair; height: 26px; tone: Theme.c.line_strong; } }
+                            Plate { at: modes.absolute-position; w: 62px; h: 28px; border-radius: 4px; border-width: Theme.hair; border-color: Theme.c.line_strong; } } }
+                    if Ws.collections && Ws.list-mode == 0 : Rectangle { horizontal-stretch: 0; width: 226px + link-go.preferred-width; height: 28px; Field { x: 0; width: 220px; placeholder: Tr.t("ws.link"); name: Tr.t("ws.link"); text <=> Ws.link; accepted => { if (Ws.link != "") { Ws.open-link(); } } } link-go := Btn { x: 226px; width: self.preferred-width; text: Tr.t("ws.open"); enabled: Ws.link != ""; clicked => { Ws.open-link(); } } }
+                }
+
+                // Quick filters row: Build, Multiplayer, ZombieBuddy (loaded-only), and AND-tag chips
+                if Ws.list-mode == 0 : FlexboxLayout { width: parent.width; height: self.preferred-height; spacing: 6px; alignment: start; cross-axis-alignment: center; cross-axis-line-alignment: start;
+                    FilterPill { text: Tr.t("ws.build_all"); on: Ws.build-filter == 0; clicked => { Ws.set-build-filter(0); } }
+                    FilterPill { text: "B42"; on: Ws.build-filter == 1; clicked => { Ws.set-build-filter(1); } }
+                    FilterPill { text: "B41"; on: Ws.build-filter == 2; clicked => { Ws.set-build-filter(2); } }
+                    FilterPill { text: "B40"; on: Ws.build-filter == 3; clicked => { Ws.set-build-filter(3); } }
+                    FilterPill { text: "Multiplayer"; on: Ws.mp-filter; clicked => { Ws.toggle-mp(); } }
+                    FilterPill { text: "ZombieBuddy"; tip: Tr.t("ws.zb_filter_tip"); on: Ws.zb-filter; active-fg: Theme.c.warn; active-bg: Theme.c.warn_soft; clicked => { Ws.toggle-zb(); } }
+                    if Ws.zb-filter && Ws.zb-note != "" : Rectangle { width: zbn.natural; height: 24px; zbn := Ink { y: (24px - self.height) / 2; width: self.natural; text: Ws.zb-note; size: 11.5px; tone: Theme.c.warn; } }
+                    if Ws.tags-and : Rectangle { width: tand.natural; height: 24px; tand := Ink { y: (24px - self.height) / 2; width: self.natural; text: Tr.t("ws.tags_and_label"); size: 11.5px; weight: 600; tone: Theme.c.ink_3; } }
+                    for t in Ws.tags : Chip { text: t; clicked => { Ws.toggle-tag(t); } }
+                    if Ws.tags.length > 0 : FilterPill { text: Tr.t("ws.clear_short"); on: false; clicked => { Ws.clear-tags(); } }
+                }
+                if Ws.list-mode != 0 : HorizontalLayout { spacing: 8px; alignment: start;
+                    FilterPill { text: "ZombieBuddy"; tip: Tr.t("ws.zb_filter_tip"); on: Ws.zb-filter; active-fg: Theme.c.warn; active-bg: Theme.c.warn_soft; clicked => { Ws.toggle-zb(); } }
+                    if Ws.zb-filter && Ws.zb-note != "" : Mid { T { text: Ws.zb-note; size: 11.5px; tone: Theme.c.warn; } }
+                }
+            }
+            Line { x: 0; y: parent.height - self.height; width: parent.width; } }
+
+        body := Rectangle { vertical-stretch: 1;
+            if root.cats-visible : CatSidebar { x: 0; y: 0; width: root.cats-w; height: parent.height; }
+            Items { x: root.cats-w; y: 0; width: parent.width - root.cats-w; height: parent.height; narrow: (parent.width - root.cats-w) <= 680px; }
+        }
+    }
+}
 
 component Said inherits Rectangle {
     in property <BbLine> l; in property <length> room; height: (l.empty ? 1 : round(words.preferred-height / 1px / l.height)) * l.height * 1px;
@@ -196,10 +357,26 @@ component Joined inherits Rectangle {
     Rectangle { visible: root.many; x: act.width; width: root.beside; clip: true; pick := Select { x: -1px; width: parent.width + 1px; name: Tr.t("ws.profile_target"); options: Ws.profiles; current: Ws.target; enabled: root.many; picked(i) => { Ws.pick-target(i); } } }
 }
 
-component Act inherits Rectangle {
-    in property <string> text; in property <image> icon; in property <bool> primary; in property <bool> subtle; in property <bool> danger; in property <bool> enabled: true; callback clicked();
-    width: b.preferred-width; height: 28px; horizontal-stretch: 0; vertical-stretch: 0;
-    b := Btn { x: 0; width: self.preferred-width; text: root.text; icon: root.icon; primary: root.primary; subtle: root.subtle; danger: root.danger; enabled: root.enabled; clicked => { root.clicked(); } }
+component ColsMenu inherits Btn {
+    text: Tr.t("ws.add_to_col");
+    icon: @image-url("icons/layers-1_5.svg");
+    width: 42px + said.natural; height: 28px;
+    showing: menu.is-open;
+    clicked => { menu.show(); }
+    Measure { said := Ink { text: root.text; size: 12.5px; weight: 500; } }
+    menu := PopupWindow { x: 0; y: 32px; width: 220px; height: Ws.local-cols.length > 0 ? min(Ws.local-cols.length * 28px + 14px, 240px) : 44px; close-policy: no-auto-close;
+        Keys { init => { self.focus(); } key-pressed(e) => { if (e.text == Key.Escape) { menu.close(); return accept; } reject }
+            Sheet { width: parent.width; height: parent.height;
+                if Ws.local-cols.length == 0 : T { x: 10px; y: 12px; width: parent.width - 20px; text: Tr.t("ws.no_local_cols"); size: 11.5px; tone: Theme.c.ink_3; }
+                if Ws.local-cols.length > 0 : Scroll { x: 1px; y: 7px; width: parent.width - 2px; height: parent.height - 14px; content: Ws.local-cols.length * 28px;
+                    for c[i] in Ws.local-cols : Rectangle { x: 6px; y: i * 28px; width: parent.width - 12px; height: 28px; border-radius: 4px; background: ov.has-hover ? Theme.c.surface_2 : transparent;
+                        Check { x: 6px; y: 4px; width: parent.width - 12px; gap: 6px; text: c.name; on: c.has-card; toggled => { Ws.toggle-card-col(c.id); } }
+                        ov := TouchArea { mouse-cursor: pointer; clicked => { Ws.toggle-card-col(c.id); } }
+                    }
+                }
+            }
+        }
+    }
 }
 
 component Details inherits TouchArea {
@@ -212,7 +389,16 @@ component Details inherits TouchArea {
             if Ws.card-state > 2 : VerticalLayout { alignment: start;
                 if Ws.card.url != "" : VerticalLayout { padding-bottom: 12px; Pic { height: list.w * 9 / 16; whole: true; url: Ws.card.url; pic: Ws.card.pic; here: Ws.card.pictured; alive: big.has-hover; big := TouchArea { } } }
                 T { width: list.w; text: Ws.card.title; size: 15px; weight: 600; lh: 19.5px; wrap: true; }
-                VerticalLayout { padding-top: 4px; T { width: list.w; text: Ws.card.sub; size: 12.5px; wrap: true; tone: Theme.c.ink_2; } }
+                // Status badges strip
+                if Ws.card.in-profile || Ws.card.installed || Ws.card.subscribed || Ws.card.needs-zb : Rectangle { height: 8px + badges.preferred-height; vertical-stretch: 0;
+                    badges := FlexboxLayout { x: 0; y: 8px; width: list.w; height: self.preferred-height; spacing: 6px; cross-axis-line-alignment: start;
+                        if Ws.card.in-profile : MicroPill { text: Tr.t("ws.badge.in_profile"); fg: Theme.c.accent; bg: Theme.c.accent_soft; }
+                        if Ws.card.installed : MicroPill { text: Tr.t("ws.badge.installed"); fg: Theme.c.ok; bg: Theme.c.ok_soft; }
+                        if Ws.card.subscribed : MicroPill { text: Tr.t("ws.badge.subscribed"); fg: Theme.c.ink_2; bg: Theme.c.surface_3; }
+                        if Ws.card.needs-zb : StatusBadge { kind: BadgeKind.need-zb; compact: true; }
+                    }
+                }
+                VerticalLayout { padding-top: 6px; T { width: list.w; text: Ws.card.sub; size: 12.5px; wrap: true; tone: Theme.c.ink_2; } }
                 if Ws.card.people != "" : VerticalLayout { padding-top: 4px; T { width: list.w; text: Ws.card.people; num: true; size: 12.5px; wrap: true; tone: Theme.c.ink_2; } }
                 if Ws.card.missing != "" : VerticalLayout { padding-top: 4px; T { width: list.w; text: Ws.card.missing; size: 12.5px; wrap: true; tone: Theme.c.warn; } } }
             if Ws.card-state == 3 : VerticalLayout { alignment: start;
@@ -223,6 +409,8 @@ component Details inherits TouchArea {
                     if !Ws.card.working && Ws.card.subscribed && Ws.target >= 0 : Joined { enabled: Ws.reqs-state != 0; icon: @image-url("icons/plus-2.svg"); text: Ws.profiles.length > 1 ? Tr.t("ws.add_a") : Tr.t("ws.add_a_p").replace-all("{p}", Ws.profiles[Ws.target]); clicked => { Ws.subscribe(true); } }
                     if !Ws.card.working && !Ws.card.subscribed && Ws.target >= 0 : Joined { primary: true; enabled: Ws.reqs-state != 0; text: Ws.profiles.length > 1 ? Tr.t("ws.subscribe_add_a") : Tr.t("ws.subscribe_add").replace-all("{p}", Ws.profiles[Ws.target]); clicked => { Ws.subscribe(true); } }
                     if !Ws.card.working && !Ws.card.subscribed : Act { subtle: Ws.target >= 0; primary: Ws.target < 0; enabled: Ws.reqs-state != 0; text: Ws.target >= 0 ? Tr.t("ws.only_subscribe") : Tr.t("ws.subscribe"); clicked => { Ws.subscribe(false); } }
+                    Act { icon: @image-url("icons/star-1_75.svg"); on: Ws.card.fav; text: Ws.card.fav ? Tr.t("ws.in_favorites") : Tr.t("ws.fav_add"); clicked => { Ws.toggle-fav-card(); } }
+                    ColsMenu { }
                     Act { subtle: true; icon: @image-url("icons/external-link-1_75.svg"); text: Tr.t("detail.steam"); clicked => { Ws.open-steam(true); } } } }
                 if Ws.brings != "" : VerticalLayout { padding-top: 10px; Left { Check { text: Ws.brings; on: Ws.with-needs; toggled(v) => { Ws.with-needs = v; } } }
                     HorizontalLayout { padding-left: 29px; T { width: list.w - 29px; text: Ws.brings-new; size: 12.5px; wrap: true; tone: Theme.c.ink_2; } } }
@@ -248,20 +436,21 @@ component Details inherits TouchArea {
                         does := FlexboxLayout { x: 16px; y: 11px; width: list.w; height: self.preferred-height; spacing: 8px; cross-axis-line-alignment: start;
                             Joined { primary: true; enabled: Ws.picked && !Ws.taken; text: Tr.t(Ws.profiles.length > 1 ? (Ws.fresh != "" ? "ws.subscribe_add_a" : "ws.add_a") : Ws.fresh != "" ? "ws.subscribe_new" : "ws.make_new"); clicked => { Ws.subscribe-chosen(true); } }
                             if Ws.fresh != "" : Act { subtle: true; enabled: !Ws.taken; text: Ws.fresh; clicked => { Ws.subscribe-chosen(false); } }
+                            Act { icon: @image-url("icons/star-1_75.svg"); on: Ws.card.fav; text: Ws.card.fav ? Tr.t("ws.in_favorites") : Tr.t("ws.fav_add"); clicked => { Ws.toggle-fav-card(); } }
                             Act { subtle: true; icon: @image-url("icons/external-link-1_75.svg"); text: Tr.t("detail.steam"); clicked => { Ws.open-steam(true); } } } } }
                 if Ws.card.written : Written { room: list.w; } } } }
     Plate { at: root.absolute-position; w: root.width; h: root.height; border-radius: 4px; border-width: Theme.hair; border-color: root.has-hover ? Theme.c.line_strong : Theme.c.line; }
 }
 
 export component WorkshopScreen inherits Rectangle {
-    property <float> dragged: -1; property <length> wide: max(300px, min(self.width * 0.7, (dragged >= 0 ? dragged : Ws.wide) * 1px));
+    property <float> dragged: -1; property <length> wide: max(290px, min(self.width * 0.65, (dragged >= 0 ? dragged : Ws.wide) * 1px));
     init => { Ws.entered(); }
     Main { x: 0; y: 0; width: root.width - 5px - root.wide; height: root.height; }
     edge := Rectangle { x: root.width - 5px - root.wide; width: 5px; height: root.height; property <bool> ring; background: grip.has-hover || grip.pressed || ring ? Theme.c.accent : transparent; accessible-role: slider; accessible-label: Tr.t("ws.separator"); accessible-value: Ws.wide;
-        function put(w: float) { Ws.wide = max(300, min(root.width * 0.7 / 1px, round(w))); Ws.widen(Ws.wide); }
+        function put(w: float) { Ws.wide = max(290, min(root.width * 0.65 / 1px, round(w))); Ws.widen(Ws.wide); }
         FocusScope { focus-on-click: false; focus-gained(why) => { edge.ring = Keyed.ring(why); } focus-lost => { edge.ring = false; } key-pressed(e) => { if (e.text == Key.LeftArrow) { edge.put(Ws.wide + 24); return accept; } if (e.text == Key.RightArrow) { edge.put(Ws.wide - 24); return accept; } reject } }
         Line { x: 0; y: 0; width: Theme.hair; height: root.height; tone: grip.has-hover || grip.pressed || edge.ring ? Theme.c.accent : Theme.c.line; }
-        grip := TouchArea { mouse-cursor: col-resize; double-clicked => { edge.put(380); } moved => { if (self.pressed) { root.dragged = (root.wide - (self.mouse-x - self.pressed-x)) / 1px; } } pointer-event(e) => { if (e.kind == PointerEventKind.up && root.dragged >= 0) { edge.put(root.dragged); root.dragged = -1; } }
+        grip := TouchArea { mouse-cursor: col-resize; double-clicked => { edge.put(360); } moved => { if (self.pressed) { root.dragged = (root.wide - (self.mouse-x - self.pressed-x)) / 1px; } } pointer-event(e) => { if (e.kind == PointerEventKind.up && root.dragged >= 0) { edge.put(root.dragged); root.dragged = -1; } }
             changed has-hover => { if (self.has-hover) { Tips.over(Tr.t("ws.separator"), self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } else { Tips.out(Tr.t("ws.separator")); } } } }
     Details { x: root.width - root.wide; y: 0; width: root.wide; height: root.height; }
 }

@@ -84,6 +84,8 @@ from! {
     featured() -> Option<Featured> = featured_read, |app| pzmm_app::featured_read();
     featured_refresh() -> Featured = featured_refresh, |app| pzmm_app::featured_refresh(app);
     workshop_cache() -> Option<String> = workshop_cache_read, |app| pzmm_app::workshop_cache_read();
+    workshop_lists() -> pzmm_core::workshop_lists::WorkshopLists = workshop_lists_read, |app| { let _ = app; pzmm_app::workshop_lists_read() };
+    workshop_lists_save(lists: pzmm_core::workshop_lists::WorkshopLists) -> () = workshop_lists_write, |app| { let _ = app; pzmm_app::workshop_lists_write(lists) };
     workshop_states(ids: Vec<u64>) -> Vec<LocalState> = workshop_states, |app| pzmm_app::workshop_states(app, ids);
 
     save_copies() -> Vec<PlaceView> = save_copies_view, |app| pzmm_app::save_copies_view(app);

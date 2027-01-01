@@ -5,6 +5,9 @@ use std::time::Duration;
 
 use pzmm_app::{R, WorkshopCollection, WorkshopDetails, WorkshopItem};
 use pzmm_core::steamworks::{LocalState, Order, Query};
+use pzmm_core::workshop_lists::{
+    BUILD_TAGS, MULTIPLAYER_TAG, SavedItem, TOPIC_GROUPS, WorkshopLists, requires_zombiebuddy,
+};
 use slint::{ComponentHandle, Model, SharedString, StyledText};
 
 use crate::bbcode::{self, Block, What};
@@ -13,8 +16,8 @@ use crate::state::{State, attempt, job, open_outside, state};
 use crate::steam::{self, Card, Page, STEAM};
 use crate::subscribe::{self, To};
 use crate::{
-    BbBlock, BbCell, BbLine, BbPiece, BbRow, Screen, Shell, Theme, Ws, WsCard, WsChild, WsItem,
-    WsReq, images, names, shell, texts, when,
+    BbBlock, BbCell, BbLine, BbPiece, BbRow, Screen, Shell, Theme, Ws, WsCard, WsCatRow, WsChild,
+    WsItem, WsLocalCol, WsReq, images, names, shell, texts, when,
 };
 
 const BY_PAGE: u32 = 50;
@@ -66,6 +69,12 @@ struct Desk {
     collections: bool,
     tabs: [Tab; 2],
     page: Option<Rc<Page>>,
+    visible: Vec<WorkshopItem>,
+    lists: WorkshopLists,
+    list_mode: i32,
+    active_col: Option<String>,
+    zb_only: bool,
+    in_profile: HashSet<u64>,
     loading: bool,
     error: Option<String>,
     turn: u32,
@@ -90,6 +99,12 @@ impl Desk {
             collections,
             tabs: [Tab::new(false), Tab::new(true)],
             page: None,
+            visible: Vec::new(),
+            lists: WorkshopLists::default(),
+            list_mode: 0,
+            active_col: None,
+            zb_only: false,
+            in_profile: HashSet::new(),
             loading: false,
             error: None,
             turn: 0,
@@ -177,14 +192,26 @@ fn enter(s: &Rc<State>) {
     let collections = wanted.is_some_and(|w| w.1);
     DESK.with_borrow_mut(|d| {
         let turn = d.turn + 1;
+        let lists = std::mem::take(&mut d.lists);
         *d = Desk {
             turn,
+            lists,
             ..Desk::new(collections)
         };
         if collections {
             d.tabs[1].tags.clear();
         }
     });
+    refresh_in_profile(s);
+    job(
+        |x| x.workshop_lists(),
+        |s, r| {
+            if let Ok(lists) = r {
+                DESK.with_borrow_mut(|d| d.lists = lists);
+                show(s);
+            }
+        },
+    );
     let ui = s.ui.global::<Ws>();
     ui.set_link("".into());
     ui.set_top(0.0);
@@ -683,8 +710,118 @@ fn standing(s: &State, d: &Desk, i: &WorkshopItem) -> (i32, String) {
     }
 }
 
+fn refresh_in_profile(s: &Rc<State>) {
+    if let Some(v) = s.view() {
+        let ids: HashSet<u64> = v.rows.iter().filter_map(|r| r.workshop_id).collect();
+        DESK.with_borrow_mut(|d| d.in_profile = ids);
+        return;
+    }
+    let active_id = s
+        .profiles
+        .borrow()
+        .iter()
+        .max_by_key(|p| p.last_use)
+        .map(|p| p.id.clone());
+    if let Some(id) = active_id {
+        job(
+            move |x| x.view(id),
+            |s, r| {
+                if let Ok(v) = r {
+                    let ids: HashSet<u64> = v.rows.iter().filter_map(|r| r.workshop_id).collect();
+                    DESK.with_borrow_mut(|d| d.in_profile = ids);
+                    show(s);
+                }
+            },
+        );
+    }
+}
+
+fn save_lists(lists: WorkshopLists) {
+    job(move |x| x.workshop_lists_save(lists), |s, r| {
+        if let Err(e) = r {
+            s.fail(&e);
+        }
+    });
+}
+
+fn saved_from_item(i: &WorkshopItem) -> SavedItem {
+    SavedItem {
+        id: i.id,
+        title: i.title.clone(),
+        author: i.author.clone(),
+        preview_view: i.preview_view.clone(),
+        collection: i.collection,
+        tags: i.tags.clone(),
+        children: i.children.clone(),
+        added_at: 0,
+    }
+}
+
+fn item_from_saved(saved: &SavedItem, state: Option<&LocalState>) -> WorkshopItem {
+    WorkshopItem {
+        id: saved.id,
+        title: saved.title.clone(),
+        summary: String::new(),
+        collection: saved.collection,
+        author: saved.author.clone(),
+        updated: saved.added_at.min(u64::from(u32::MAX)) as u32,
+        tags: saved.tags.clone(),
+        size: 0,
+        votes_up: 0,
+        votes_down: 0,
+        subscribers: 0,
+        preview_view: saved.preview_view.clone(),
+        children: saved.children.clone(),
+        state: state.cloned().unwrap_or(LocalState {
+            id: saved.id,
+            subscribed: false,
+            installed: false,
+            update: false,
+            downloading: false,
+            downloaded: 0,
+            total: 0,
+        }),
+    }
+}
+
+fn tag_label(s: &State, raw: &str) -> String {
+    let key = format!(
+        "ws.tag.{}",
+        raw.to_ascii_lowercase()
+            .replace(['/', ' '], "_")
+    );
+    let translated = s.t(&key);
+    if translated == key {
+        raw.to_string()
+    } else {
+        translated
+    }
+}
+
+fn build_cat_rows(s: &State, active_tags: &[String]) -> Vec<WsCatRow> {
+    let mut rows = Vec::new();
+    for g in TOPIC_GROUPS {
+        rows.push(WsCatRow {
+            is_header: true,
+            raw: Default::default(),
+            label: s.t(&format!("ws.cat.{}", g.key)).into(),
+            on: false,
+        });
+        for raw in g.tags {
+            rows.push(WsCatRow {
+                is_header: false,
+                raw: (*raw).into(),
+                label: tag_label(s, raw).into(),
+                on: active_tags.iter().any(|t| t == raw),
+            });
+        }
+    }
+    rows
+}
+
 fn item(s: &State, d: &Desk, i: &WorkshopItem, l: &str, grid: bool) -> WsItem {
     let (standing, words) = standing(s, d, i);
+    let x = d.state(i);
     let mods = s.count("ws.n_mods", i.children.len());
     let builds: Vec<String> = i
         .tags
@@ -725,6 +862,13 @@ fn item(s: &State, d: &Desk, i: &WorkshopItem, l: &str, grid: bool) -> WsItem {
         url: cover(i, if grid { 512 } else { 128 }),
         pic: Default::default(),
         pictured: false,
+        in_profile: d.in_profile.contains(&i.id),
+        installed: x.installed,
+        subscribed: x.subscribed,
+        needs_zb: i.id != pzmm_core::zb::WORKSHOP_STABLE
+            && i.id != pzmm_core::zb::WORKSHOP_BETA
+            && requires_zombiebuddy(i.id, &i.children),
+        fav: d.lists.is_favorite(i.id),
     }
 }
 
@@ -751,12 +895,50 @@ pub fn show(s: &Rc<State>) {
             });
         }
     });
+    if let Some(v) = s.view() {
+        let ids: HashSet<u64> = v.rows.iter().filter_map(|r| r.workshop_id).collect();
+        DESK.with_borrow_mut(|d| d.in_profile = ids);
+    }
     let ui = s.ui.global::<Ws>();
     let l = s.language();
     let grid = s.pref("ws-vista").as_deref() == Some("cuadricula");
     DESK.with_borrow_mut(|d| {
         let t = d.tabs[usize::from(d.collections)].clone();
         ui.set_collections(d.collections);
+        ui.set_list_mode(d.list_mode);
+        ui.set_active_col(d.active_col.as_deref().unwrap_or_default().into());
+        ui.set_fav_count(d.lists.favorites.len() as i32);
+        let open_id = d.open();
+        let cols: Vec<WsLocalCol> = d
+            .lists
+            .collections
+            .iter()
+            .map(|c| WsLocalCol {
+                id: c.id.as_str().into(),
+                name: c.name.as_str().into(),
+                count: c.items.len() as i32,
+                active: d.list_mode == 2 && d.active_col.as_deref() == Some(c.id.as_str()),
+                has_card: open_id.is_some_and(|oid| d.lists.in_collection(&c.id, oid)),
+            })
+            .collect();
+        renew(ui.get_local_cols(), cols, |m| ui.set_local_cols(m));
+        renew(ui.get_cat_rows(), build_cat_rows(s, &t.tags), |m| {
+            ui.set_cat_rows(m)
+        });
+        let build_idx = if t.tags.iter().any(|x| x == "Build 42") {
+            1
+        } else if t.tags.iter().any(|x| x == "Build 41") {
+            2
+        } else if t.tags.iter().any(|x| x == "Build 40") {
+            3
+        } else {
+            0
+        };
+        ui.set_build_filter(build_idx);
+        ui.set_mp_filter(t.tags.iter().any(|x| x == MULTIPLAYER_TAG));
+        ui.set_zb_filter(d.zb_only);
+        ui.set_tags_and(t.tags.len() >= 2);
+
         if ui.get_text() != t.text.as_str() {
             ui.set_text(t.text.as_str().into());
         }
@@ -777,19 +959,82 @@ pub fn show(s: &Rc<State>) {
             |m| ui.set_tags_on(m),
         );
         ui.set_loading(d.loading);
+
         let page = d.page.clone();
-        let items = page
-            .as_ref()
-            .map(|p| p.p.items.as_slice())
-            .unwrap_or_default();
-        ui.set_state(if let Some(e) = &d.error {
-            ui.set_error(texts::error(e, &l).into());
+        let raw_source: Vec<WorkshopItem> = match d.list_mode {
+            1 => d
+                .lists
+                .favorites
+                .iter()
+                .map(|x| item_from_saved(x, d.states.get(&x.id)))
+                .collect(),
+            2 => d
+                .active_col
+                .as_deref()
+                .and_then(|cid| d.lists.collections.iter().find(|c| c.id == cid))
+                .map(|c| {
+                    c.items
+                        .iter()
+                        .map(|x| item_from_saved(x, d.states.get(&x.id)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            _ => page
+                .as_ref()
+                .map(|p| p.p.items.clone())
+                .unwrap_or_default(),
+        };
+        let loaded_count = raw_source.len();
+        let q = names::fold(t.text.trim());
+        let visible: Vec<WorkshopItem> = raw_source
+            .into_iter()
+            .filter(|i| {
+                if d.list_mode != 0 && !q.is_empty() {
+                    let hay = format!(
+                        "{} {}",
+                        names::fold(&i.title),
+                        names::fold(i.author.as_deref().unwrap_or_default())
+                    );
+                    if !hay.contains(&q) {
+                        return false;
+                    }
+                }
+                if d.zb_only && !requires_zombiebuddy(i.id, &i.children) {
+                    return false;
+                }
+                true
+            })
+            .collect();
+        ui.set_zb_note(
+            if d.zb_only {
+                s.fill(
+                    "ws.zb_loaded_note",
+                    &[
+                        ("m", &visible.len().to_string()),
+                        ("n", &loaded_count.to_string()),
+                    ],
+                )
+            } else {
+                String::new()
+            }
+            .into(),
+        );
+        d.visible = visible;
+
+        ui.set_state(if d.list_mode == 0 && d.error.is_some() {
+            ui.set_error(texts::error(d.error.as_deref().unwrap_or_default(), &l).into());
             1
-        } else if page.is_none() || d.loading && items.is_empty() {
+        } else if d.list_mode == 0 && (page.is_none() || d.loading && d.visible.is_empty()) {
             2
-        } else if items.is_empty() {
+        } else if d.visible.is_empty() {
             ui.set_nothing(
-                if t.searched.is_empty() {
+                if d.list_mode == 1 {
+                    s.t("ws.favorites_empty")
+                } else if d.list_mode == 2 {
+                    s.t("ws.col_empty")
+                } else if d.zb_only {
+                    s.t("ws.zb_empty")
+                } else if t.searched.is_empty() {
                     s.t(if t.tags.is_empty() {
                         "home.shelf_empty"
                     } else {
@@ -820,7 +1065,8 @@ pub fn show(s: &Rc<State>) {
         ui.set_before(t.page > 1 && !d.loading);
         ui.set_after(t.page < pages && !d.loading);
         let old = ui.get_items();
-        let rows = items
+        let rows = d
+            .visible
             .iter()
             .enumerate()
             .map(|(k, i)| {
@@ -888,11 +1134,24 @@ fn card(s: &Rc<State>, d: &Desk, l: &str) {
         .as_ref()
         .map(|a| format!("{a} · "))
         .unwrap_or_default();
+    let st_card = d.state(i);
+    let card_children: Vec<u64> = d
+        .card
+        .as_ref()
+        .map(|k| k.requirements.iter().map(|r| r.item.id).collect())
+        .unwrap_or_else(|| i.children.clone());
     let mut c = WsCard {
         id: i.id.to_string().into(),
         title: i.title.as_str().into(),
         url: cover(i, 1024),
         written: !x.bbcode.trim().is_empty(),
+        in_profile: d.in_profile.contains(&i.id),
+        installed: st_card.installed,
+        needs_zb: i.id != pzmm_core::zb::WORKSHOP_STABLE
+            && i.id != pzmm_core::zb::WORKSHOP_BETA
+            && (requires_zombiebuddy(i.id, &i.children)
+                || requires_zombiebuddy(i.id, &card_children)),
+        fav: d.lists.is_favorite(i.id),
         ..Default::default()
     };
     if let Some(col) = &d.collection {
@@ -1243,16 +1502,15 @@ pub fn connect(s: &Rc<State>) {
     );
     fn at(k: i32) -> Option<(u64, bool)> {
         DESK.with_borrow(|d| {
-            d.page
-                .as_ref()?
-                .p
-                .items
+            d.visible
                 .get(k as usize)
                 .map(|i| (i.id, i.collection))
         })
     }
     fn edit(s: &Rc<State>, f: impl FnOnce(&mut Tab)) {
         DESK.with_borrow_mut(|d| {
+            d.list_mode = 0;
+            d.active_col = None;
             f(d.tab());
         });
         load(s);
@@ -1270,9 +1528,15 @@ pub fn connect(s: &Rc<State>) {
     on!(ui, on_subscribe_item, |s, k| if let Some((id, _)) = at(k) {
         subscribe_to(&s, vec![id], None);
     });
-    on!(ui, on_written, |s| DESK.with_borrow_mut(
-        |d| d.tab().text = s.ui.global::<Ws>().get_text().into()
-    ));
+    on!(ui, on_written, |s| {
+        let local = DESK.with_borrow_mut(|d| {
+            d.tab().text = s.ui.global::<Ws>().get_text().into();
+            d.list_mode != 0
+        });
+        if local {
+            show(&s);
+        }
+    });
     on!(ui, on_search, |s| edit(&s, |t| (t.page, t.searched) =
         (1, t.text.trim().to_string())));
     on!(ui, on_pick_order, |s, i| edit(&s, |t| (t.order, t.page) =
@@ -1285,7 +1549,120 @@ pub fn connect(s: &Rc<State>) {
         }
         t.page = 1;
     }));
-    on!(ui, on_clear_tags, |s| edit(&s, |t| t.tags.clear()));
+    on!(ui, on_clear_tags, |s| edit(&s, |t| {
+        t.tags.clear();
+        t.page = 1;
+    }));
+    on!(ui, on_set_list_mode, |s, mode, col_id| {
+        DESK.with_borrow_mut(|d| {
+            d.list_mode = mode;
+            d.active_col = (mode == 2 && !col_id.is_empty()).then(|| col_id.into());
+        });
+        s.ui.global::<Ws>().set_top(0.0);
+        show(&s);
+    });
+    on!(ui, on_set_build_filter, |s, idx| edit(&s, |t| {
+        t.tags.retain(|x| !BUILD_TAGS.contains(&x.as_str()));
+        if let Some(tag) = match idx {
+            1 => Some("Build 42"),
+            2 => Some("Build 41"),
+            3 => Some("Build 40"),
+            _ => None,
+        } {
+            t.tags.insert(0, tag.into());
+        }
+        t.page = 1;
+    }));
+    on!(ui, on_toggle_mp, |s| edit(&s, |t| {
+        if t.tags.iter().any(|x| x == MULTIPLAYER_TAG) {
+            t.tags.retain(|x| x != MULTIPLAYER_TAG);
+        } else {
+            t.tags.push(MULTIPLAYER_TAG.into());
+        }
+        t.page = 1;
+    }));
+    on!(ui, on_toggle_zb, |s| {
+        DESK.with_borrow_mut(|d| d.zb_only = !d.zb_only);
+        s.ui.global::<Ws>().set_top(0.0);
+        show(&s);
+    });
+    on!(ui, on_toggle_fav_item, |s, k| {
+        let saved = DESK.with_borrow_mut(|d| {
+            let item = d.visible.get(k as usize)?;
+            let entry = saved_from_item(item);
+            d.lists.toggle_favorite(entry);
+            Some(d.lists.clone())
+        });
+        if let Some(lists) = saved {
+            show(&s);
+            save_lists(lists);
+        }
+    });
+    on!(ui, on_toggle_fav_card, |s| {
+        let saved = DESK.with_borrow_mut(|d| {
+            let item = d
+                .card
+                .as_ref()
+                .map(|c| &c.card.item)
+                .or_else(|| d.collection.as_ref().map(|c| &c.collection.item))?;
+            let entry = saved_from_item(item);
+            d.lists.toggle_favorite(entry);
+            Some(d.lists.clone())
+        });
+        if let Some(lists) = saved {
+            show(&s);
+            save_lists(lists);
+        }
+    });
+    on!(ui, on_create_col, |s| {
+        let ui = s.ui.global::<Ws>();
+        let name = String::from(ui.get_new_col_name());
+        let saved = DESK.with_borrow_mut(|d| {
+            let col = d.lists.create_collection(&name)?;
+            let cid = col.id.clone();
+            d.list_mode = 2;
+            d.active_col = Some(cid);
+            Some(d.lists.clone())
+        });
+        if let Some(lists) = saved {
+            ui.set_new_col_name("".into());
+            ui.set_creating_col(false);
+            show(&s);
+            save_lists(lists);
+        }
+    });
+    on!(ui, on_delete_col, |s, cid| {
+        let saved = DESK.with_borrow_mut(|d| {
+            if !d.lists.delete_collection(&cid) {
+                return None;
+            }
+            if d.active_col.as_deref() == Some(cid.as_str()) {
+                d.list_mode = 0;
+                d.active_col = None;
+            }
+            Some(d.lists.clone())
+        });
+        if let Some(lists) = saved {
+            show(&s);
+            save_lists(lists);
+        }
+    });
+    on!(ui, on_toggle_card_col, |s, cid| {
+        let saved = DESK.with_borrow_mut(|d| {
+            let item = d
+                .card
+                .as_ref()
+                .map(|c| &c.card.item)
+                .or_else(|| d.collection.as_ref().map(|c| &c.collection.item))?;
+            let entry = saved_from_item(item);
+            d.lists.toggle_in_collection(&cid, entry)?;
+            Some(d.lists.clone())
+        });
+        if let Some(lists) = saved {
+            show(&s);
+            save_lists(lists);
+        }
+    });
     on!(ui, on_turn, |s, by| edit(&s, |t| t.page =
         t.page.saturating_add_signed(by).max(1)));
     on!(ui, on_set_grid_view, |s, v| {
