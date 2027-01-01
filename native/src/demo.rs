@@ -256,8 +256,23 @@ fn pose(s: &std::rc::Rc<State>) {
             ui.invoke_unfold(r.target);
         }
     }
+    if arg("--lib-table").is_some() {
+        s.ui.global::<Library>().invoke_set_grid(false);
+    }
+    if arg("--lib-unused").is_some() {
+        s.ui.global::<Library>().invoke_set_unused(true);
+    }
     if let Some(n) = arg("--pick").and_then(|n| n.parse::<i32>().ok()) {
-        (1..=n).for_each(|k| s.ui.global::<Library>().invoke_mark(k, false));
+        let s = s.clone();
+        slint::Timer::single_shot(Duration::from_millis(120), move || {
+            (0..n).for_each(|k| s.ui.global::<Library>().invoke_mark(k, false));
+        });
+    }
+    if let Some(k) = arg("--lib-detail").and_then(|v| v.parse::<i32>().ok()) {
+        let s = s.clone();
+        slint::Timer::single_shot(Duration::from_millis(140), move || {
+            s.ui.global::<Library>().invoke_pick(k);
+        });
     }
     if let Some(q) = arg("--find") {
         s.ui.global::<Library>().set_search(q.as_str().into());
