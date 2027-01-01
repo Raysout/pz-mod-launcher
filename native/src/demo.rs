@@ -432,7 +432,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let name = arg("--demo").filter(|n| !n.is_empty() && !n.starts_with('-'));
     let source = Source::Demo(Arc::new(Demo::read(name.as_deref().unwrap_or("default"))));
     let s = start(&ui, source, prefs);
-    updates::start(&s, s.source.now() * 1000);
+    updates::show(&s);
     match arg("--screen").as_deref() {
         Some("settings") => ui.global::<Shell>().set_screen(Screen::Settings),
         Some("disclaimer") => ui.global::<Shell>().set_disclaimer(true),

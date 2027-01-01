@@ -151,6 +151,7 @@ impl State {
         self.tell(texts::error(error, &self.language()), true, None, None);
     }
 
+    #[allow(dead_code)]
     pub fn fail_with(&self, key: &str, error: &str) {
         self.tell(
             self.fill(key, &[("e", &texts::error_inside(error, &self.language()))]),

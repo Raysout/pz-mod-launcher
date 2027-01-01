@@ -10,9 +10,13 @@ pub enum Part {
     OneOf(&'static [&'static str]),
 }
 
-include!(concat!(env!("OUT_DIR"), "/texts.rs"));
+#[allow(dead_code)]
+mod generated {
+    use super::Part;
+    include!(concat!(env!("OUT_DIR"), "/texts.rs"));
+}
 
-pub const REPO: &str = "https://github.com/Ledezma28-1/pz-mod-launcher";
+pub use generated::{EN, ERRORS, ES, VERSION};
 
 fn find(list: &'static [(&str, &str)], key: &str) -> Option<&'static str> {
     list.binary_search_by(|(k, _)| (*k).cmp(key))

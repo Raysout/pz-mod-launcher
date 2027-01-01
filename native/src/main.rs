@@ -93,13 +93,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let s = start(&ui, Source::App(app.clone()), pzmm_app::preferences_read());
     ui.global::<Shell>()
         .set_disclaimer(!settings::disclaimer_hidden(&s));
-    updater::start();
-    let closing = app.clone();
     ui.window().on_close_requested(move || {
         if !sandbox::may_close() {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
-        updater::close(&closing);
         slint::CloseRequestResponse::HideWindow
     });
     app.start();
@@ -107,7 +104,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if !pzmm_core::platform::can_download() {
         s.fail("para usar la red hace falta curl o wget");
     }
-    updates::start(&s, s.source.now() * 1000);
+    updates::show(&s);
     settings::follow_scale(&s);
     #[cfg(feature = "demo")]
     demo::place(&ui);

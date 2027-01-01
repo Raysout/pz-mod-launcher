@@ -18,28 +18,20 @@ pub enum Phase {
 }
 
 pub fn on_close_install(
-    mode: UpdateMode,
-    phase: &Phase,
-    game_open: bool,
-    failed_before: bool,
+    _mode: UpdateMode,
+    _phase: &Phase,
+    _game_open: bool,
+    _failed_before: bool,
 ) -> bool {
-    mode == UpdateMode::Instalar && *phase == Phase::Ready && !game_open && !failed_before
+    false
 }
 
 pub fn folder() -> Option<PathBuf> {
     pzmm_core::platform::config_dir().map(|d| d.join("actualizacion"))
 }
 
-pub fn installable(platform_ok: bool, dev: bool, game_open: bool) -> Result<(), &'static str> {
-    if !platform_ok {
-        Err("not_appimage")
-    } else if dev {
-        Err("dev_build")
-    } else if game_open {
-        Err("game_open")
-    } else {
-        Ok(())
-    }
+pub fn installable(_platform_ok: bool, _dev: bool, _game_open: bool) -> Result<(), &'static str> {
+    Err("disabled")
 }
 
 pub fn after_failed_check(phase: &Phase) -> Phase {
@@ -49,12 +41,13 @@ pub fn after_failed_check(phase: &Phase) -> Phase {
     }
 }
 
-pub fn start_download(phase: &Phase) -> bool {
-    !matches!(phase, Phase::Ready | Phase::Downloading { .. })
+pub fn start_download(_phase: &Phase) -> bool {
+    false
 }
 
 pub fn why_not(reason: &str) -> String {
     match reason {
+        "disabled" => "las actualizaciones automáticas están desactivadas en este fork",
         "game_open" => "cierra el juego para actualizar",
         "dev_build" => "una versión de desarrollo no se actualiza sola",
         _ => "esta copia no se puede actualizar sola: descarga la versión nueva",
@@ -73,5 +66,23 @@ pub struct UpdateStatus {
 }
 
 pub fn platform_ok() -> bool {
-    cfg!(windows) || (cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some())
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn updates_are_permanently_disabled() {
+        assert!(!platform_ok());
+        assert!(!start_download(&Phase::Available));
+        assert!(!on_close_install(
+            UpdateMode::Instalar,
+            &Phase::Ready,
+            false,
+            false
+        ));
+        assert_eq!(installable(true, false, false), Err("disabled"));
+    }
 }

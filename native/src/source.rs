@@ -15,8 +15,6 @@ use pzmm_core::measurements::{Comparison, Header};
 use pzmm_core::steamworks::Query;
 
 type Values = std::collections::BTreeMap<String, pzmm_core::sandbox::Value>;
-use crate::updater;
-use crate::updates::{Release, UpdateStatus, fetch_releases};
 use pzmm_core::profiles::{GameListChange, ModEntry};
 use pzmm_core::saves::SaveGap;
 use pzmm_core::sections::Layout;
@@ -79,10 +77,6 @@ from! {
     measurements(id: String) -> Vec<Header> = profile_measurements, |app| pzmm_app::profile_measurements(id);
     compare(id: String, before: u64, after: u64) -> Comparison = compare_measurements, |app| pzmm_app::compare_measurements(id, before, after);
 
-    update_status() -> UpdateStatus = update_status, |app| Ok(updater::status(&app));
-    update_check(manual: bool) -> UpdateStatus = update_check, |app| updater::check(&app, manual);
-    update_install() -> () = update_install, |app| updater::install(&app);
-    releases() -> Vec<Release> = releases, |app| fetch_releases();
     server_preview(text: String, file: Option<String>) -> ServerPreview = server_preview, |app| pzmm_app::server_preview(app, text, file);
     server_import(text: String, name: String) -> ProfileSummary = server_import, |app| pzmm_app::server_import(app, text, name);
     import_profile(text: String) -> Imported = profile_import, |app| pzmm_app::profile_import(app, text);

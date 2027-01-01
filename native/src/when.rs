@@ -64,6 +64,7 @@ pub fn day(seconds: i64, language: &str) -> String {
     }
 }
 
+#[allow(dead_code)]
 pub fn short_day(utc: &str, language: &str) -> Option<String> {
     let n = |r: std::ops::Range<usize>| utc.get(r)?.parse::<i64>().ok();
     let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
