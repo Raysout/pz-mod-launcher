@@ -1,7 +1,6 @@
 import { Theme, Tr } from "theme.slint";
 import { T, Ink, Line, Icon, Mid, Left, Plate, Btn, Press, Ring, Check, Segments, Field, Select, Scroll, Keyed } from "base.slint";
 import { Shell } from "shell.slint";
-import { News } from "notices-app.slint";
 
 export struct Swatch { name: string, frame: color, ground: color, accent: color }
 export struct Draft { xmx: string, extra: string, zb: int, policy: int, import: bool }
@@ -23,8 +22,8 @@ export global Settings {
     callback set-idle(int); callback rescan();
     in property <string> pictures-size; in property <bool> pictures-empty; in property <string> workshop-size; in property <string> logs-size; in property <bool> measured; in property <bool> workshop-empty;
     callback clear-pictures(); callback clear-workshop(); callback clear-logs(); callback open-logs();
-    in property <string> version; in property <string> offer; in property <bool> look-for-updates; in property <int> update-mode; in property <bool> star; in property <bool> disclaimer-at-start; in property <string> discord; in property <[string]> untested;
-    callback check-now(); callback whats-new(); callback set-look-for-updates(bool); callback set-update-mode(int); callback set-star(bool); callback set-disclaimer-at-start(bool); callback report(); callback copy-discord();
+    in property <string> version; in property <bool> disclaimer-at-start; in property <[string]> untested;
+    callback set-disclaimer-at-start(bool);
 }
 
 component Title inherits Rectangle {
@@ -48,8 +47,6 @@ component Help inherits HorizontalLayout {
 }
 component Path-text inherits T { size: 12px; mono: true; lh: 28px; ch := Ink { visible: false; width: 0px; height: 0px; text: "0000000000000000000000000000000000000000000000000000"; size: 12px; mono: true; } width: min(self.natural, ch.natural); }
 component Amount inherits Mid { in property <string> text; T { text: root.text; num: true; size: 12.5px; lh: 28px; width: max(self.natural, 53.91px); } }
-
-component UpdatesCheck inherits Check { text: Tr.t("update.check"); size: 13px; gap: 6px; on: Settings.look-for-updates; toggled(v) => { Settings.set-look-for-updates(v); } }
 
 component Swatches inherits Rectangle {
     height: 63.125px + 2 * Theme.hair; horizontal-stretch: 1;
@@ -194,18 +191,7 @@ export component SettingsScreen inherits Scroll {
 
             Title { text: Tr.t("settings.section.about"); }
             Group { tag: Tr.t("settings.version");
-                property <bool> fits: row.preferred-width + 41px + sizes.natural <= root.room;
-                Left { spacing: 14px;
-                    row := HorizontalLayout { spacing: 14px; T { text: Settings.version; size: 12px; mono: true; lh: 28px; }
-                        if Settings.offer != "" : Btn { text: Settings.offer; clicked => { News.open-panel(); } } if Settings.offer == "" : Btn { subtle: true; text: Tr.t("update.check_now"); clicked => { Settings.check-now(); } } Btn { subtle: true; text: Tr.t("settings.whats_new"); clicked => { Settings.whats-new(); } } }
-                    if fits : Mid { UpdatesCheck { } }
-                    sizes := Ink { visible: false; width: 0px; text: Tr.t("update.check"); } }
-                if !fits : VerticalLayout { padding-top: 10px; Left { UpdatesCheck { } } } }
-            if Settings.ready : Group { tag: Tr.t("settings.update_mode");
-                Left { Segments { name: Tr.t("settings.update_mode"); options: [Tr.t("settings.update_mode.instalar"), Tr.t("settings.update_mode.preguntar"), Tr.t("settings.update_mode.avisar")]; current: Settings.update-mode; picked(i) => { Settings.set-update-mode(i); } } }
-                Help { room: root.room; text: Tr.t("settings.update_mode_help"); } }
-            Group { tag: "GitHub"; Left { Check { text: Tr.t("settings.star"); size: 13px; gap: 6px; on: Settings.star; toggled(v) => { Settings.set-star(v); } } } }
-            Group { tag: Tr.t("contact.title"); Left { spacing: 14px; Btn { icon: @image-url("icons/bug-1_75.svg"); text: Tr.t("help.report"); clicked => { Settings.report(); } } Btn { icon: @image-url("icons/copy-1_75.svg"); text: "Discord:"; mono: Settings.discord; clicked => { Settings.copy-discord(); } } } }
+                Left { T { text: Settings.version; size: 12px; mono: true; lh: 28px; } } }
             if Settings.untested.length > 0 : Group { tag: Tr.t("untested.title");
                 VerticalLayout { padding-bottom: 2px; for u in Settings.untested : Left { T { text: "•  " + u; } } }
                 Help { room: root.room; text: Tr.t("untested.help"); } }

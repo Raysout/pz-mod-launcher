@@ -1,15 +1,15 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use pzmm_core::app_settings::{AppSettings, NewProfile, UpdateMode, WindowOnPlay};
+use pzmm_core::app_settings::{AppSettings, NewProfile, WindowOnPlay};
 use slint::platform::WindowEvent;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::state::{State, attempt, open_outside, state};
-use crate::texts::{self, REPO, VERSION};
+use crate::texts::{self, VERSION};
 use crate::theme::{PALETTES, colors};
-use crate::{Draft, Screen, Settings, Shell, Swatch, steam, updates};
+use crate::{Draft, Settings, Swatch, steam};
 
 const THEMES: [&str; 3] = ["sistema", "claro", "oscuro"];
 const MOTIONS: [&str; 3] = ["system", "on", "off"];
@@ -18,15 +18,9 @@ const WINDOWS: [WindowOnPlay; 3] = [
     WindowOnPlay::MinimizeRestore,
     WindowOnPlay::Minimize,
 ];
-const UPDATES: [UpdateMode; 3] = [
-    UpdateMode::Instalar,
-    UpdateMode::Preguntar,
-    UpdateMode::Avisar,
-];
 pub const ZB_USES: [&str; 3] = ["auto", "si", "no"];
 pub const POLICIES: [&str; 3] = ["prompt", "deny-new", "allow-all"];
 const IDLE: [u64; 6] = [15, 30, 60, 120, 300, 600];
-const DISCORD: &str = ".ledezma.";
 const DISCLAIMER: &str = "1";
 
 fn list(v: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
@@ -174,7 +168,6 @@ pub fn connect(s: &Rc<State>) {
     ui.on_set_copies(|v| change(|x| x.save_copies = v));
     ui.on_set_ws_status(|v| change(|x| x.workshop_status = v));
     ui.on_set_keep(|n| change(|x| x.save_copies_keep = n as u8));
-    ui.on_set_update_mode(|i| change(|x| x.update_mode = UPDATES[i as usize]));
     on!(ui, on_save_draft, |s| save_draft(&s));
     on!(
         ui,
@@ -226,48 +219,9 @@ pub fn connect(s: &Rc<State>) {
     ui.on_clear_workshop(|| clear("workshop"));
     ui.on_clear_logs(|| clear("logs"));
     ui.on_open_logs(open_logs);
-    on!(ui, on_set_look_for_updates, |s, v| {
-        updates::set_asks(&s, v);
-        show(&s);
-    });
-    on!(ui, on_set_star, |s, v| {
-        updates::set_star_off(&s, !v);
-        show(&s);
-    });
-    on!(ui, on_check_now, |s| updates::check(&s, true));
-    on!(ui, on_whats_new, |s| {
-        s.ui.global::<Shell>().set_screen(Screen::Home);
-        updates::whats_new(&s, None);
-    });
     on!(ui, on_set_disclaimer_at_start, |s, v| disclaimer_at_start(
         &s, v
     ));
-    on!(ui, on_report, |s| {
-        let mut url = format!("{REPO}/issues/new?template=bug.yml&app={VERSION}");
-        if let Some(e) = &*s.environment.borrow() {
-            for (k, v) in [
-                ("game", Some(&e.game.version)),
-                ("zb", e.zb.in_game.as_ref()),
-            ] {
-                if let Some(v) = v.filter(|v| !v.is_empty()) {
-                    url += &format!(
-                        "&{k}={}",
-                        v.replace(
-                            |c: char| !c.is_ascii_alphanumeric() && !"._-".contains(c),
-                            "+"
-                        )
-                    );
-                }
-            }
-        }
-        if let Err(e) = open_outside(&url) {
-            s.fail(&e)
-        }
-    });
-    on!(ui, on_copy_discord, |s| {
-        crate::clipboard::copy(&s.ui, DISCORD);
-        s.notify(s.fill("contact.copied", &[("u", DISCORD)]));
-    });
 }
 
 pub fn open_logs() {
@@ -426,9 +380,6 @@ pub fn show(s: &Rc<State>) {
     ui.set_idle_texts(list(idles(s).iter().map(time)));
     ui.set_idle(at(&idles(s), &idle(s)));
     ui.set_version(VERSION.into());
-    ui.set_discord(DISCORD.into());
-    ui.set_look_for_updates(s.pref("update-check").as_deref() != Some("off"));
-    ui.set_star(!updates::star_is_off(s));
     ui.set_disclaimer_at_start(!disclaimer_hidden(s));
     if cfg!(target_os = "linux") {
         let names = [
@@ -447,7 +398,6 @@ pub fn show(s: &Rc<State>) {
         ui.set_copies(x.save_copies);
         ui.set_ws_status(x.workshop_status);
         ui.set_keep(x.save_copies_keep.into());
-        ui.set_update_mode(at(&UPDATES, &x.update_mode));
         ui.set_ready(true);
     }
 }

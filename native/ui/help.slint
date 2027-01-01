@@ -1,6 +1,5 @@
 import { Theme, Tr } from "theme.slint";
 import { T, Ink, Icon, Mid, Left, Plate, Line, Btn, Press, Ring, Field, Measure, Fluid } from "base.slint";
-import { Settings } from "settings.slint";
 
 export struct HelpBit { text: string, kind: int, gap: bool }
 export struct HelpText { mixed: bool, plain: string, bits: [HelpBit] }
@@ -53,13 +52,11 @@ component Link inherits Press {
 
 component Side inherits Rectangle {
     background: Theme.c.surface; callback open(string);
-    list := Fluid { x: 0; y: 0; width: root.width - 1px; height: ask.y; content: all.preferred-height; accessible-role: AccessibleRole.list; accessible-label: Tr.t("help.index");
+    list := Fluid { x: 0; y: 0; width: root.width - 1px; height: root.height; content: all.preferred-height; accessible-role: AccessibleRole.list; accessible-label: Tr.t("help.index");
         all := VerticalLayout { x: 8px; y: 0; width: list.inner - 16px; height: self.preferred-height; padding-top: 8px; padding-bottom: 8px; alignment: start;
             Entry { text: Tr.t("help.title"); on: !Help.looking && Help.kind == 0; clicked => { root.open(""); } }
             for g in Help.groups : VerticalLayout { alignment: start; Rectangle { height: 27.671875px; T { x: 8px; y: 9px; width: parent.width - 16px; text: g.title; size: 11.5px; weight: 600; tone: Theme.c.ink_3; } }
                 for l in g.topics : Entry { text: l.title; on: !Help.looking && Help.topic == l.id; clicked => { root.open(l.id); } } } } }
-    ask := VerticalLayout { x: 0; y: root.height - self.height; width: root.width - 1px; height: self.preferred-height; Line { } VerticalLayout { padding: 12px; padding-top: 10px; spacing: 6px; T { width: root.width - 25px; text: Tr.t("help.ask"); size: 12.5px; wrap: true; tone: Theme.c.ink_2; }
-        Btn { horizontal-stretch: 1; icon: @image-url("icons/bug-1_75.svg"); text: Tr.t("help.report"); clicked => { Settings.report(); } } Btn { horizontal-stretch: 1; icon: @image-url("icons/copy-1_75.svg"); text: "Discord:"; mono: Settings.discord; tip: Tr.t("contact.copy"); clicked => { Settings.copy-discord(); } } } }
     Line { x: root.width - self.width; width: Theme.hair; height: root.height; Plate { at: parent.absolute-position; w: Theme.hair; h: root.height; background: Theme.c.line; } }
 }
 

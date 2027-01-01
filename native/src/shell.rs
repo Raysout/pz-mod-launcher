@@ -58,11 +58,6 @@ pub fn connect(s: &Rc<State>) {
             }
         }
     });
-    shell.on_coffee(|| {
-        if let (Some(s), Err(e)) = (state(), open_outside("https://buymeacoffee.com/ledezzma")) {
-            s.fail(&e);
-        }
-    });
     shell.on_set_language(|i| {
         if let Some(s) = state() {
             let language = if i == 1 { "en" } else { "es" };
