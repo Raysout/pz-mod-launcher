@@ -45,6 +45,7 @@ pub mod system;
 pub mod trial;
 pub mod vdf;
 pub mod version;
+pub mod workshop_lists;
 pub mod workshop_status;
 pub mod zb;
 
