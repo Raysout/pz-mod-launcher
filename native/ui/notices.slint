@@ -17,6 +17,7 @@ export global Notices {
     callback toggle-blocks(); callback fix(int); callback choose(string);
     in property <bool> proposal; in property <string> proposal-title; in property <string> proposal-help; in property <int> moves; in property <[ProposalRow]> cycles; in property <[ProposalRow]> proposal-rows;
     callback apply-order(); callback discard-order();
+    in property <bool> changes; in property <string> changes-title; in property <string> changes-summary; in property <[string]> changes-lines; in-out property <bool> changes-open;
 }
 
 component Notice inherits Rectangle {
@@ -134,8 +135,33 @@ component Proposal inherits Rectangle {
                 if m.kind == 2 : Move { x: 0; y: m.first ? 2px : 0px; width: parent.width; m: m; mod-w: max(160px, min(260px, list.inner * 0.36)); } } } }
 }
 
+component SessionChanges inherits Notice {
+    line: Theme.c.accent.mix(Theme.c.line, 45%); fill: Theme.c.accent_soft;
+    property <length> top: 14px + title.height;
+    property <float> shown: Notices.changes-open ? 1 : 0;
+    animate shown { duration: Theme.dur; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+    height: 2 * Theme.hair + top + (detail.preferred-height + 8px) * shown;
+    accessible-role: groupbox; accessible-label: Notices.changes-title;
+    head := Press { x: Theme.hair; y: Theme.hair; width: root.width - 2 * Theme.hair; height: root.top; name: Notices.changes-title; accessible-expandable: true; accessible-expanded: Notices.changes-open; clicked => { Notices.changes-open = !Notices.changes-open; }
+        Icon { x: 10px; y: (root.top - 15px) / 2; size: 15px; source: @image-url("icons/chevron-right-2.svg"); tint: Theme.c.accent; turn: 90deg * root.shown; }
+        Icon { x: 32px; y: (root.top - 15px) / 2; size: 15px; source: @image-url("icons/rotate-ccw-1_75.svg"); tint: Theme.c.accent; }
+        title := Ink { x: 54px; y: 7px; width: self.natural; text: Notices.changes-title + (Notices.changes-open ? "" : ":"); weight: 600; tone: Theme.c.accent; }
+        if !Notices.changes-open : T { x: 54px + title.natural + 7px; y: (root.top - self.height) / 2; width: min(self.natural, parent.width - self.x - 12px); text: Notices.changes-summary; size: 12.5px; tone: Theme.c.ink_2; }
+        if head.ring : Ring { }
+    }
+    if root.shown > 0 : Rectangle { x: Theme.hair; y: Theme.hair + root.top; width: root.width - 2 * Theme.hair; height: root.height - root.top - 2 * Theme.hair; clip: true;
+        VerticalLayout { x: 54px; y: 0; width: root.width - 66px - 2 * Theme.hair; spacing: 3px;
+            for line in Notices.changes-lines : T { text: line; size: 12.5px; wrap: true; tone: Theme.c.ink_2; }
+        }
+    }
+    detail := VerticalLayout { visible: false; x: 54px; y: root.top; width: root.width - 66px - 2 * Theme.hair; spacing: 3px;
+        for line in Notices.changes-lines : T { text: line; size: 12.5px; wrap: true; tone: Theme.c.ink_2; }
+    }
+}
+
 export component Over inherits VerticalLayout {
     in property <length> room;
+    if Notices.changes : Rectangle { vertical-stretch: 0; height: n-ch.height + 10px; n-ch := SessionChanges { x: 16px; y: 10px; width: parent.width - 32px; } }
     if Notices.game : Rectangle { vertical-stretch: 0; height: n0.height + 10px; n0 := GameList { x: 16px; y: 10px; width: parent.width - 32px; } }
     if Notices.server : Rectangle { vertical-stretch: 0; height: n1.height + 10px; n1 := ServerItems { x: 16px; y: 10px; width: parent.width - 32px; } }
     if Notices.saves : Rectangle { vertical-stretch: 0; height: n2.height + 10px; n2 := Saves { x: 16px; y: 10px; width: parent.width - 32px; } }

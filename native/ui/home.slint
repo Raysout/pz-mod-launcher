@@ -7,7 +7,8 @@ import { News, AppNotice, ImportForm } from "notices-app.slint";
 export struct HomeTab {
     id: string, name: string, line: string, used: string, play: string,
     kind: int, state: string, link: string,
-    backup: string, has-backup: bool, backup-tip: string
+    backup: string, has-backup: bool, backup-tip: string,
+    changes: string,
 }
 export struct Broken { text: string, reason: string, path: string }
 export struct Cover { id: string, title: string, author: string, subs: string, rank: string, tip: string, kids: string, collection: bool, pic: image, pictured: bool, initials: string, excerpt: string, url: string }
@@ -33,7 +34,8 @@ component Said inherits Rectangle {
 
 component MetricPill inherits Press {
     in property <image> icon; in property <string> text; in property <color> fg: Theme.c.ink_2; in property <color> bg: Theme.c.surface_2; in property <color> border: Theme.c.line;
-    name: text; height: 24px; width: row.preferred-width; horizontal-stretch: 0; vertical-stretch: 0;
+    in property <length> max-w: 0px;
+    name: text; height: 24px; width: max-w > 0px ? min(row.preferred-width, max-w) : row.preferred-width; horizontal-stretch: 0; vertical-stretch: 0;
     Plate {
         at: root.absolute-position; w: root.width; h: root.height;
         border-radius: Theme.radius; border-width: Theme.hair;
@@ -44,7 +46,7 @@ component MetricPill inherits Press {
     row := HorizontalLayout {
         padding-left: 8px; padding-right: 9px; spacing: 5px;
         Mid { Icon { source: root.icon; tint: root.fg; size: 13px; } }
-        Mid { Ink { text: root.text; size: 12px; weight: 500; tone: root.fg; num: true; } }
+        Mid { horizontal-stretch: 1; min-width: 0px; Ink { text: root.text; size: 12px; weight: 500; tone: root.fg; num: true; } }
     }
     if root.ring : Ring { }
 }
@@ -163,6 +165,15 @@ component HeroCard inherits Rectangle {
                     fg: root.p.has-backup ? Theme.c.ink_2 : Theme.c.ink_3;
                     clicked => { Home.open-saves(); }
                 }
+            }
+        }
+        if root.p.changes != "" : Left {
+            MetricPill {
+                max-w: root.width - 40px;
+                icon: @image-url("icons/rotate-ccw-1_75.svg");
+                text: root.p.changes; tip: root.p.changes;
+                fg: Theme.c.accent; bg: Theme.c.accent_soft; border: Theme.c.accent.with-alpha(0.35);
+                clicked => { Home.open(root.p.id); }
             }
         }
     }

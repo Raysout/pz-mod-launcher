@@ -79,11 +79,89 @@ enum LineFix {
 
 pub fn show(s: &Rc<State>) {
     let Some(v) = s.view() else { return };
+    session_changes(s);
     game_list(s);
     server(s);
     saves(s);
     blocks(s, &v);
     proposal(s, &v);
+}
+
+pub fn format_changes_summary(s: &State, d: &pzmm_core::snapshot::SessionDiff) -> String {
+    let mut parts = Vec::new();
+    if !d.added.is_empty() {
+        parts.push(s.count("changes.added", d.added.len()));
+    }
+    if !d.removed.is_empty() {
+        parts.push(s.count("changes.removed", d.removed.len()));
+    }
+    if !d.updated.is_empty() {
+        parts.push(s.count("changes.updated", d.updated.len()));
+    }
+    if d.reordered {
+        parts.push(s.t("changes.reordered"));
+    }
+    if d.game_changed() {
+        parts.push(s.t("changes.game_short"));
+    }
+    parts.join(" · ")
+}
+
+fn short_list(items: &[String]) -> String {
+    if items.len() <= 5 {
+        items.join(", ")
+    } else {
+        format!("{} (+{})", items[..5].join(", "), items.len() - 5)
+    }
+}
+
+fn session_changes(s: &State) {
+    let ui = s.ui.global::<Notices>();
+    let o = s.open.borrow();
+    let Some(d) = o.changes.as_ref().filter(|d| !d.is_empty() && !o.playing()) else {
+        ui.set_changes(false);
+        return;
+    };
+    let l = s.language();
+    let ago = when::ago(Some(d.recorded_at as i64), s.source.now(), &l);
+    ui.set_changes_title(s.fill("changes.title", &[("c", &ago)]).into());
+    ui.set_changes_summary(format_changes_summary(s, d).into());
+    let mut lines: Vec<slint::SharedString> = Vec::new();
+    if !d.added.is_empty() {
+        lines.push(
+            s.fill("changes.line_added", &[("m", &short_list(&d.added))])
+                .into(),
+        );
+    }
+    if !d.removed.is_empty() {
+        lines.push(
+            s.fill("changes.line_removed", &[("m", &short_list(&d.removed))])
+                .into(),
+        );
+    }
+    if !d.updated.is_empty() {
+        lines.push(
+            s.fill("changes.line_updated", &[("m", &short_list(&d.updated))])
+                .into(),
+        );
+    }
+    if d.reordered {
+        lines.push(s.t("changes.line_reordered").into());
+    }
+    if d.game_changed() {
+        lines.push(
+            s.fill(
+                "changes.line_game",
+                &[
+                    ("a", d.game_before.as_deref().unwrap_or("?")),
+                    ("b", d.game_now.as_deref().unwrap_or("?")),
+                ],
+            )
+            .into(),
+        );
+    }
+    ui.set_changes_lines(list(lines));
+    ui.set_changes(true);
 }
 
 fn game_list(s: &State) {

@@ -5,7 +5,7 @@ import { Empty } from "profile.slint";
 import { Shell, Screen } from "shell.slint";
 
 export struct SaveLine {
-    kind: int, title: string, sub: string, tip: string, gone: bool, target: int, there: bool, folds: bool, open: bool, picture: image, pictured: bool,
+    kind: int, title: string, sub: string, tip: string, gone: bool, host: bool, target: int, there: bool, folds: bool, open: bool, picture: image, pictured: bool,
     size: string, mods: string, pinned: bool, damaged: bool, delete-ask: string, id: string,
 }
 export global Saves {
@@ -26,7 +26,15 @@ component SaveRow inherits Rectangle {
             if r.kind == 1 && r.folds : Icon { x: 1px; y: (root.tall - 14px) / 2; source: @image-url("icons/chevron-right-2.svg"); tint: Theme.c.ink_3; turn: r.open ? 90deg : 0deg; animate turn { duration: Theme.fast; easing: cubic-bezier(0.16, 1, 0.3, 1); } }
             if r.kind == 1 : Rectangle { x: 24px; y: (root.tall - 34px) / 2; width: 34px; height: 34px; Plate { at: parent.absolute-position; w: 34px; h: 34px; border-radius: 4px; background: Theme.c.surface_3; clip: true; if r.pictured : Image { width: parent.width; height: parent.height; source: r.picture; image-fit: cover; } }
                 Plate { at: parent.absolute-position; w: 34px; h: 34px; border-radius: 4px; border-width: Theme.hair; border-color: Theme.c.line; } }
-            if r.kind == 1 : T { x: 66px; y: (root.tall - self.height - 16.67px) / 2; width: parent.width - 66px; text: r.title; weight: 600; }
+            if r.kind == 1 : HorizontalLayout { x: 66px; y: (root.tall - 18.85px - 16.67px) / 2; width: parent.width - 66px; height: 18.85px; spacing: 6px; alignment: start;
+                Mid { T { text: r.title; weight: 600; } }
+                if r.host : Mid {
+                    Rectangle { width: hlbl.natural + 10px; height: 16px; horizontal-stretch: 0; vertical-stretch: 0;
+                        Plate { at: parent.absolute-position; w: parent.width; h: 16px; border-radius: Theme.radius; background: Theme.c.accent_soft; border-width: Theme.hair; border-color: Theme.c.accent.with-alpha(0.35); }
+                        hlbl := Ink { x: 5px; y: (16px - self.height) / 2; width: self.natural; text: Tr.t("savecopy.host_badge"); size: 10.5px; weight: 600; tone: Theme.c.accent; }
+                    }
+                }
+            }
             if r.kind == 1 : T { x: 66px; y: (root.tall + 18.85px - self.height) / 2; width: parent.width - 66px; text: r.sub; size: 11.5px; tone: Theme.c.ink_3; }
             if toggle.ring : Ring { radius: 0px; } }
         now := Btn { visible: r.kind == 1 && r.there; tab: self.visible; x: root.width - 16px - self.width; y: (root.tall - 28px) / 2; width: self.preferred-width; text: Tr.t("savecopy.now"); name: Tr.t("savecopy.now") + ": " + r.title; tip: Saves.playing ? Tr.t("savecopy.playing") : ""; enabled: r.kind == 1 && r.there && !root.taken; clicked => { Saves.copy(root.k); } }

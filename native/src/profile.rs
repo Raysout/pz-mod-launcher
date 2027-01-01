@@ -33,6 +33,7 @@ pub struct Open {
     pub selection: Option<String>,
     pub marked: HashSet<String>,
     pub game_list: Option<GameListChange>,
+    pub changes: Option<pzmm_core::snapshot::SessionDiff>,
     pub gaps: Vec<SaveGap>,
     pub skipped: HashSet<String>,
     pub server: Option<ServerItems>,
@@ -172,11 +173,12 @@ pub fn select(s: &Rc<State>, id: &str) {
         o.marked.clear();
         o.proposal = None;
         o.skipped.clear();
-        (o.game_list, o.server) = (None, None);
+        (o.game_list, o.server, o.changes) = (None, None, None);
         o.gaps.clear();
     }
     s.ui.global::<Shell>().set_profile(id.into());
     s.ui.global::<Profile>().set_show_detail(false);
+    s.ui.global::<crate::Notices>().set_changes_open(false);
     load(s);
 }
 
@@ -272,6 +274,7 @@ fn receive_view(s: &Rc<State>, v: ProfileView, turn: u64) {
     s.ui.global::<Profile>().set_error("".into());
     shell::show_profiles(s);
     show(s);
+    load_changes(s);
 }
 
 pub fn show(s: &Rc<State>) {
@@ -305,6 +308,7 @@ fn load_extras(s: &Rc<State>) {
         return;
     };
     load_gaps(s);
+    load_changes(s);
     job(
         move |x| {
             (
@@ -318,6 +322,21 @@ fn load_extras(s: &Rc<State>) {
                 let mut o = s.open.borrow_mut();
                 (o.game_list, o.server) = (list, items);
                 drop(o);
+                notices::show(s);
+            }
+        },
+    );
+}
+
+pub fn load_changes(s: &Rc<State>) {
+    let Some(id) = s.open.borrow().id.clone() else {
+        return;
+    };
+    job(
+        move |x| (x.changes(id.clone()).ok().flatten(), id),
+        |s, (diff, id)| {
+            if s.open.borrow().id.as_deref() == Some(&id) {
+                s.open.borrow_mut().changes = diff;
                 notices::show(s);
             }
         },

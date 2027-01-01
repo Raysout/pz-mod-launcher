@@ -18,6 +18,7 @@ use crate::{
 #[derive(Default)]
 struct Desk {
     counts: HashMap<String, Count>,
+    changes: HashMap<String, Option<pzmm_core::snapshot::SessionDiff>>,
     copies: Vec<(Place, u64, bool)>,
     picked: Option<String>,
     waiting: Vec<String>,
@@ -118,14 +119,16 @@ fn count_next(s: &Rc<State>) {
     });
     let Some(id) = next else { return tabs(s) };
     let asked = id.clone();
+    let asked_ch = id.clone();
     job(
-        move |x| x.counts(asked),
-        move |s, r| {
+        move |x| (x.counts(asked), x.changes(asked_ch).ok().flatten()),
+        move |s, (r, ch)| {
             DESK.with_borrow_mut(|d| {
                 d.counting = false;
                 if let Ok(c) = r {
-                    d.counts.insert(id, c);
+                    d.counts.insert(id.clone(), c);
                 }
+                d.changes.insert(id, ch);
             });
             tabs(s);
             count_next(s);
@@ -141,6 +144,8 @@ fn tabs(s: &State) {
     DESK.with_borrow_mut(|d| {
         if let Some(v) = &s.open.borrow().view {
             d.counts.insert(v.id.clone(), v.counts.clone());
+            d.changes
+                .insert(v.id.clone(), s.open.borrow().changes.clone());
         }
         let on = all
             .iter()
@@ -195,6 +200,19 @@ fn tabs(s: &State) {
                     backup: backup.into(),
                     has_backup,
                     backup_tip: s.t("home.backup_tip").into(),
+                    changes: d
+                        .changes
+                        .get(&p.id)
+                        .and_then(|c| c.as_ref())
+                        .filter(|c| !c.is_empty())
+                        .map(|c| {
+                            s.fill(
+                                "home.changes_badge",
+                                &[("s", &crate::notices::format_changes_summary(s, c))],
+                            )
+                        })
+                        .unwrap_or_default()
+                        .into(),
                 }
             })
             .collect();

@@ -173,6 +173,7 @@ pub fn show(s: &Rc<State>) {
                 title: save.name.as_str().into(),
                 sub: format!("{} · {when} · {copies}", save.mode).into(),
                 tip: s.fill("savecopy.show", &[("n", &save.name)]).into(),
+                host: save.host,
                 there: save.changed.is_some(),
                 folds: !save.copies.is_empty(),
                 open: x.open.as_ref().is_some_and(|o| o.contains(&save.key)),
@@ -381,6 +382,9 @@ fn confirmation(s: &State, info: &RestoreInfo, name: &str) -> String {
             ("n", name),
         ],
     )];
+    if info.host {
+        out.push(s.t("savecopy.confirm_host"));
+    }
     for (key, mods) in [
         ("savecopy.updated", &info.updated),
         ("savecopy.missing", &info.missing),

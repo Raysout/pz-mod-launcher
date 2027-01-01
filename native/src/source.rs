@@ -112,6 +112,7 @@ from! {
     remember(all: pzmm_app::Preferences) -> () = preferences_save, |app| pzmm_app::preferences_save(all);
 
     view(id: String) -> ProfileView = profile_view, |app| pzmm_app::profile_view(app, id);
+    changes(id: String) -> Option<pzmm_core::snapshot::SessionDiff> = profile_changes, |app| pzmm_app::profile_changes(app, id);
     set_enabled(id: String, mod_id: String, enabled: bool) -> ProfileView = profile_set_enabled, |app| pzmm_app::profile_set_enabled(app, id, mod_id, enabled);
     set_enabled_many(id: String, mod_ids: Vec<String>, enabled: bool) -> usize = profile_set_enabled_many, |app| pzmm_app::profile_set_enabled_many(id, mod_ids, enabled);
     pin(id: String, mod_id: String, pinned: bool) -> () = profile_pin, |app| pzmm_app::profile_pin(id, mod_id, pinned);
