@@ -113,6 +113,22 @@ pub fn connect(s: &Rc<State>) {
         );
     });
     ui.on_cancel_trial(|| job(|x| x.trial_cancel(), |_, _| ()));
+    on!(ui, on_open_coop, |s| open_coop(&s));
+    on!(ui, on_launch_coop, |s| {
+        let ui = s.ui.global::<Profile>();
+        if ui.get_coop_can_launch() {
+            ui.set_coop_open(false);
+            play(&s);
+        }
+    });
+    on!(ui, on_open_coop_saves, |s| s
+        .ui
+        .global::<Shell>()
+        .set_screen(Screen::Saves));
+    on!(ui, on_open_coop_zb, |s| s
+        .ui
+        .global::<Shell>()
+        .set_screen(Screen::Zb));
     on!(ui, on_first, |s, import| {
         let name = s.t(if import {
             "empty.profiles.imported_name"
@@ -338,6 +354,88 @@ pub fn load_changes(s: &Rc<State>) {
             if s.open.borrow().id.as_deref() == Some(&id) {
                 s.open.borrow_mut().changes = diff;
                 notices::show(s);
+            }
+        },
+    );
+}
+
+fn coop_item_text(s: &State, item: &pzmm_core::coop::CheckItem) -> String {
+    let n = item.detail.parse::<usize>().unwrap_or(0);
+    match item.code.as_str() {
+        "zb_missing" => s.t("coop.err.zb_missing"),
+        "missing_deps" => s.count("coop.err.missing_deps", n),
+        "game_version" => s.count("coop.err.game_version", n),
+        "conflicts_block" => s.count("coop.err.conflicts_block", n),
+        "conflicts_warn" => s.count("coop.warn.conflicts_warn", n),
+        "mod_updates" => s.count("coop.warn.mod_updates", n),
+        "session_changes" => s.count("coop.warn.session_changes", n),
+        other => other.to_string(),
+    }
+}
+
+pub fn open_coop(s: &Rc<State>) {
+    let Some(id) = s.open.borrow().id.clone() else {
+        return;
+    };
+    let ui = s.ui.global::<Profile>();
+    ui.set_coop_open(true);
+    ui.set_coop_loading(true);
+    ui.set_coop_can_launch(false);
+    ui.set_coop_has_warnings(false);
+    ui.set_coop_blockers(crate::order::list(Vec::new()));
+    ui.set_coop_warnings(crate::order::list(Vec::new()));
+    let asked = id.clone();
+    job(
+        move |x| (x.coop_check(asked), id),
+        |s, (res, id)| {
+            if s.open.borrow().id.as_deref() != Some(&id) {
+                return;
+            }
+            let ui = s.ui.global::<Profile>();
+            ui.set_coop_loading(false);
+            match res {
+                Ok(report) => {
+                    let l = s.language();
+                    let blockers: Vec<slint::SharedString> = report
+                        .blockers
+                        .iter()
+                        .map(|i| coop_item_text(s, i).into())
+                        .collect();
+                    let warnings: Vec<slint::SharedString> = report
+                        .warnings
+                        .iter()
+                        .map(|i| coop_item_text(s, i).into())
+                        .collect();
+                    ui.set_coop_can_launch(report.can_launch());
+                    ui.set_coop_has_warnings(report.has_warnings());
+                    ui.set_coop_blockers(crate::order::list(blockers));
+                    ui.set_coop_warnings(crate::order::list(warnings));
+                    ui.set_coop_viewpoint(report.uses_viewpoint);
+                    ui.set_coop_zb(
+                        match (report.zb_installed.as_deref(), report.needs_zombiebuddy) {
+                            (Some(v), _) => s.fill("home.zb_ready", &[("v", v)]),
+                            (None, true) => s.t("coop.err.zb_missing"),
+                            (None, false) => s.t("coop.check.zb_optional"),
+                        }
+                        .into(),
+                    );
+                    ui.set_coop_backup(
+                        match report.latest_backup_made {
+                            Some(ts) => s.fill(
+                                "home.backup_date",
+                                &[("c", &crate::when::ago(Some(ts as i64), s.source.now(), &l))],
+                            ),
+                            None => s.t("home.backup_none"),
+                        }
+                        .into(),
+                    );
+                }
+                Err(e) => {
+                    ui.set_coop_can_launch(false);
+                    ui.set_coop_blockers(crate::order::list(vec![
+                        texts::error(&e, &s.language()).into(),
+                    ]));
+                }
             }
         },
     );

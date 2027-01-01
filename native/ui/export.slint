@@ -6,7 +6,10 @@ export struct ExportEntry { n: string, name: string, id: string, item: string, o
 export global Exports {
     in property <bool> ready; in property <string> error; in property <string> mods; in property <int> mods-n; in property <string> items; in property <int> items-n; in property <string> maps; in property <int> maps-n;
     in property <string> not-installed; in property <string> lost-maps; in-out property <bool> only-enabled: true; in property <[ExportEntry]> rows; in property <string> default-txt; in-out property <string> shared; in-out property <length> top;
+    in property <string> friend-title; in property <bool> friend-match; in property <string> friend-error; in property <[string]> friend-lines;
+    in property <string> guide-text;
     callback copy(int); callback changed(); callback share(); callback open-shared(); callback open-maps();
+    callback compare-friend(); callback copy-guide();
 }
 
 component Heading inherits T { size: 15px; weight: 600; }
@@ -68,6 +71,32 @@ export component ExportTab inherits Rectangle {
                     if Exports.shared != "" && root.fits : Mid { T { width: self.natural; text: Exports.shared; size: 11.5px; mono: true; tone: Theme.c.ink_2; } }
                     if Exports.shared != "" && root.fits : OpenShared { } }
                 if Exports.shared != "" && !root.fits : VerticalLayout { padding-top: 8px; spacing: 8px; T { width: root.w; text: Exports.shared; size: 11.5px; mono: true; wrap: true; any: true; tone: Theme.c.ink_2; } Left { OpenShared { } } } }
+
+            // Friend comparison (.pzprofile diff)
+            VerticalLayout { Heading { text: Tr.t("coop.diff.title"); }
+                VerticalLayout { padding-top: 4px; padding-bottom: 10px; T { width: min(root.seventy-five, root.w); text: Tr.t("coop.diff.text"); size: 12.5px; wrap: true; tone: Theme.c.ink_2; } }
+                Left { spacing: 8px; Btn { icon: @image-url("icons/file-up-1_75.svg"); text: Tr.t("coop.diff.pick"); clicked => { Exports.compare-friend(); } } }
+                if Exports.friend-error != "" : VerticalLayout { padding-top: 8px; T { width: root.w; text: Exports.friend-error; size: 12.5px; wrap: true; tone: Theme.c.danger; } }
+                if Exports.friend-title != "" : Rectangle {
+                    height: diff-in.preferred-height + 2 * Theme.hair; vertical-stretch: 0;
+                    Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 4px; border-width: Theme.hair; border-color: Exports.friend-match ? Theme.c.ok.mix(Theme.c.line, 45%) : Theme.c.warn.mix(Theme.c.line, 45%); background: Exports.friend-match ? Theme.c.ok_soft : Theme.c.surface; }
+                    diff-in := VerticalLayout { x: Theme.hair; y: Theme.hair; width: parent.width - 2 * Theme.hair; padding: 12px; spacing: 6px;
+                        T { text: Exports.friend-title; size: 13px; weight: 600; tone: Exports.friend-match ? Theme.c.ok : Theme.c.ink; }
+                        for line in Exports.friend-lines : T { width: parent.width - 24px; text: line; size: 12.5px; wrap: true; tone: Theme.c.ink_2; }
+                    }
+                }
+            }
+
+            // Friend setup guide (ZombieBuddy + links + .pzprofile steps)
+            VerticalLayout {
+                Rectangle { height: 28px;
+                    Heading { x: 0; y: (28px - self.height) / 2; width: self.natural; text: Tr.t("coop.guide.title"); }
+                    Btn { x: root.w - self.width; width: self.preferred-width; icon: @image-url("icons/copy-1_75.svg"); text: Tr.t("coop.guide.copy"); enabled: Exports.guide-text != ""; clicked => { Exports.copy-guide(); } }
+                }
+                VerticalLayout { padding-top: 4px; padding-bottom: 10px; T { width: min(root.seventy-five, root.w); text: Tr.t("coop.guide.text"); size: 12.5px; wrap: true; tone: Theme.c.ink_2; } }
+                if Exports.guide-text != "" : Code { text: Exports.guide-text; most: 240px; }
+            }
+
             VerticalLayout { Heading { text: Tr.t("export.server"); }
                 VerticalLayout { padding-top: 4px; padding-bottom: 10px; T { width: min(root.seventy-five, root.w); text: Tr.t("export.server_text"); size: 12.5px; wrap: true; tone: Theme.c.ink_2; } }
                 if Exports.not-installed != "" : HorizontalLayout { padding-bottom: 10px; spacing: 6px; alignment: start; Mid { Icon { source: @image-url("icons/triangle-alert-2.svg"); tint: Theme.c.warn; } } T { text: Exports.not-installed; size: 12.5px; tone: Theme.c.warn; } }

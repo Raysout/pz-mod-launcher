@@ -19,17 +19,28 @@ pub fn show(s: &Rc<State>) {
         return draw(s);
     }
     let id = v.id.clone();
+    let lang = s.language();
     let turn = ASKED.with_borrow_mut(|a| {
         *a = (Some(v), a.1 + 1);
         a.1
     });
+    let ui = s.ui.global::<Exports>();
+    ui.set_friend_title("".into());
+    ui.set_friend_error("".into());
+    ui.set_friend_lines(list(Vec::new()));
+    let id_guide = id.clone();
     job(
-        move |x| x.export(id),
-        move |s, r| {
+        move |x| (x.export(id), x.friend_guide(id_guide, lang).ok()),
+        move |s, (r, guide)| {
             if ASKED.with_borrow(|a| a.1 != turn) {
                 return;
             }
             let ui = s.ui.global::<Exports>();
+            if let Some(g) = guide {
+                ui.set_guide_text(g.into());
+            } else {
+                ui.set_guide_text("".into());
+            }
             match r {
                 Ok(d) => {
                     DATA.set(Some(d));
@@ -212,5 +223,97 @@ pub fn connect(s: &Rc<State>) {
         if let Err(e) = open_outside(&folder) {
             s.fail(&e);
         }
+    });
+    on!(ui, on_copy_guide, |s| {
+        let text = s.ui.global::<Exports>().get_guide_text().to_string();
+        if !text.is_empty() {
+            clipboard::copy(&s.ui, &text);
+            s.notify(s.fill("export.copied", &[("q", &s.t("coop.guide.title"))]));
+        }
+    });
+    on!(ui, on_compare_friend, |s| {
+        let Some(id) = s.open.borrow().id.clone() else {
+            return;
+        };
+        let title = s.t("coop.diff.pick");
+        let picked = match pzmm_core::platform::pick_file(&title, &["pzprofile", "json"]) {
+            Ok(Some(p)) => p,
+            Ok(None) => return,
+            Err(e) => {
+                s.ui.global::<Exports>()
+                    .set_friend_error(texts::error(&e.to_string(), &s.language()).into());
+                return;
+            }
+        };
+        let text = match std::fs::read_to_string(&picked) {
+            Ok(t) => t,
+            Err(e) => {
+                s.ui.global::<Exports>().set_friend_error(e.to_string().into());
+                return;
+            }
+        };
+        job(
+            move |x| x.compare_friend(id, text),
+            |s, r| {
+                let ui = s.ui.global::<Exports>();
+                match r {
+                    Ok(diff) => {
+                        ui.set_friend_error("".into());
+                        let is_match = diff.is_match();
+                        ui.set_friend_match(is_match);
+                        ui.set_friend_title(
+                            s.fill(
+                                if is_match {
+                                    "coop.diff.match"
+                                } else {
+                                    "coop.diff.mismatch"
+                                },
+                                &[("f", &diff.friend_name)],
+                            )
+                            .into(),
+                        );
+                        let mut lines: Vec<slint::SharedString> = Vec::new();
+                        if !diff.only_mine.is_empty() {
+                            lines.push(
+                                s.fill("coop.diff.only_mine", &[("m", &diff.only_mine.join(", "))])
+                                    .into(),
+                            );
+                        }
+                        if !diff.only_theirs.is_empty() {
+                            lines.push(
+                                s.fill(
+                                    "coop.diff.only_theirs",
+                                    &[("m", &diff.only_theirs.join(", "))],
+                                )
+                                .into(),
+                            );
+                        }
+                        if !diff.order_diffs.is_empty() {
+                            lines.push(
+                                s.fill("coop.diff.order", &[("m", &diff.order_diffs.join(", "))])
+                                    .into(),
+                            );
+                        }
+                        if !diff.version_diffs.is_empty() {
+                            let vs: Vec<String> = diff
+                                .version_diffs
+                                .iter()
+                                .map(|v| format!("{} ({} vs {})", v.name, v.mine, v.theirs))
+                                .collect();
+                            lines.push(s.fill("coop.diff.versions", &[("m", &vs.join(", "))]).into());
+                        }
+                        if !diff.friend_has_versions && !is_match {
+                            lines.push(s.t("coop.diff.no_versions").into());
+                        }
+                        ui.set_friend_lines(list(lines));
+                    }
+                    Err(e) => {
+                        ui.set_friend_title("".into());
+                        ui.set_friend_lines(list(Vec::new()));
+                        ui.set_friend_error(texts::error(&e, &s.language()).into());
+                    }
+                }
+            },
+        );
     });
 }

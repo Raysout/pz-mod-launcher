@@ -13,8 +13,11 @@ export global Profile {
     in-out property <Tab> tab; in-out property <Tab> last-server: Tab.sandbox; in-out property <Tab> last-check: Tab.conflicts; in-out property <Tab> before-settings: Tab.order;
     in property <bool> taken; in-out property <bool> show-detail; in-out property <bool> narrow;
     in property <Run> run; in property <string> run-text; in property <bool> in-game; in property <bool> can-stop; in property <bool> stopping; in property <bool> open-game;
+    in-out property <bool> coop-open; in property <bool> coop-loading; in property <bool> coop-can-launch; in property <bool> coop-has-warnings;
+    in property <[string]> coop-blockers; in property <[string]> coop-warnings; in property <string> coop-backup; in property <string> coop-zb; in property <bool> coop-viewpoint;
     callback entered();
     callback reload(); callback sort(); callback play(); callback stop(); callback cancel-trial(); callback first(bool);
+    callback open-coop(); callback launch-coop(); callback open-coop-saves(); callback open-coop-zb();
     out property <bool> has-panel: ready && error == "" && rows > 0 && (tab == Tab.order || tab == Tab.conflicts || tab == Tab.performance);
 }
 
@@ -199,6 +202,17 @@ export component Header inherits Rectangle {
                 }
             }
         } }
+        if Profile.run == Run.idle : Mid { Btn {
+            frame: true;
+            on: Profile.coop-open;
+            icon: @image-url("icons/users-1_75.svg");
+            icon-size: 15px;
+            pad: root.width < 660px ? 7px : 10px;
+            text: root.width < 660px ? "" : Tr.t("coop.play_btn");
+            name: Tr.t("coop.play_btn");
+            tip: Tr.t("coop.play_tip");
+            clicked => { Profile.open-coop(); }
+        } }
         if Profile.run == Run.idle : Btn { primary: true; frame: true; height: 36px; pad: 18px; size: 14.5px; weight: 600; icon: @image-url("icons/play-2.svg"); icon-size: 15px; text: Tr.t("profile.play"); clicked => { Profile.play(); } }
         if Profile.run != Run.idle : Running { }
         if Profile.run == Run.copying : Mid { Btn { frame: true; text: Tr.t("common.cancel"); clicked => { Profile.cancel-trial(); } } }
@@ -230,6 +244,103 @@ export component RowsShape inherits Rectangle { height: 28px + 12 * 30px + 2 * T
         Rectangle { x: 102px + name; y: 10px; width: 34px; height: 9px; border-radius: 4px; background: Theme.c.surface_3; }
         Rectangle { x: 190px + name; y: 10px; width: 40px; height: 9px; border-radius: 4px; background: Theme.c.surface_3; }
         Line { x: 0; y: 29px; width: parent.width; tone: Theme.c.line.with-alpha(0.55); } } }
+
+export component CoopPanel inherits FocusScope {
+    key-pressed(e) => { if (e.text == Key.Escape) { Profile.coop-open = false; return accept; } reject }
+    Rectangle { background: Theme.dark ? #00000088 : #00000044; TouchArea { clicked => { Profile.coop-open = false; } } }
+    card := Rectangle {
+        width: min(560px, root.width - 40px);
+        height: min(root.height - 40px, inner.preferred-height + 2 * Theme.hair);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        Plate { at: card.absolute-position; w: card.width; h: card.height; border-radius: 6px; border-width: Theme.hair; border-color: Theme.c.accent.mix(Theme.c.line, 45%); background: Theme.c.surface; }
+        TouchArea { }
+        inner := VerticalLayout {
+            x: Theme.hair; y: Theme.hair; width: card.width - 2 * Theme.hair;
+            padding: 18px; spacing: 14px; alignment: start;
+            Rectangle { height: 28px; vertical-stretch: 0;
+                HorizontalLayout { x: 0; y: 0; height: 28px; spacing: 8px; alignment: start;
+                    Mid { Icon { size: 16px; source: @image-url("icons/users-1_75.svg"); tint: Theme.c.accent; } }
+                    Mid { T { text: Tr.t("coop.check.title"); size: 16px; weight: 600; } }
+                }
+                Btn { x: parent.width - 28px; y: 0; width: 28px; subtle: true; pad: 6px; icon: @image-url("icons/x-2.svg"); name: Tr.t("common.close"); clicked => { Profile.coop-open = false; } }
+            }
+            Line { }
+
+            if Profile.coop-loading : HorizontalLayout { spacing: 8px; alignment: start;
+                Mid { Spinner { tint: Theme.c.accent; } }
+                Mid { T { text: Tr.t("coop.check.loading"); size: 12.5px; tone: Theme.c.ink_2; } }
+            }
+
+            if !Profile.coop-loading : VerticalLayout { spacing: 12px; alignment: start;
+                // Blockers
+                if Profile.coop-blockers.length > 0 : Rectangle {
+                    height: blk-in.preferred-height + 2 * Theme.hair; vertical-stretch: 0;
+                    Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 4px; border-width: Theme.hair; border-color: Theme.c.danger.mix(Theme.c.line, 45%); background: Theme.c.danger_soft; }
+                    blk-in := VerticalLayout { x: Theme.hair; y: Theme.hair; width: parent.width - 2 * Theme.hair; padding: 12px; spacing: 6px; alignment: start;
+                        T { text: Tr.t("coop.check.blockers"); size: 12.5px; weight: 600; tone: Theme.c.danger; }
+                        for line in Profile.coop-blockers : T { width: parent.width - 24px; text: "• " + line; size: 12px; wrap: true; tone: Theme.c.ink; }
+                        Left { padding-top: 4px; spacing: 8px;
+                            Btn { text: Tr.t("profile.sub.conflicts"); clicked => { Profile.coop-open = false; Profile.tab = Tab.conflicts; } }
+                            Btn { subtle: true; text: "ZombieBuddy"; clicked => { Profile.coop-open = false; Profile.open-coop-zb(); } }
+                        }
+                    }
+                }
+
+                // Warnings (skippable)
+                if Profile.coop-warnings.length > 0 : Rectangle {
+                    height: wrn-in.preferred-height + 2 * Theme.hair; vertical-stretch: 0;
+                    Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 4px; border-width: Theme.hair; border-color: Theme.c.warn.mix(Theme.c.line, 45%); background: Theme.c.warn_soft; }
+                    wrn-in := VerticalLayout { x: Theme.hair; y: Theme.hair; width: parent.width - 2 * Theme.hair; padding: 12px; spacing: 6px; alignment: start;
+                        T { text: Tr.t("coop.check.warnings"); size: 12.5px; weight: 600; tone: Theme.c.warn; }
+                        for line in Profile.coop-warnings : T { width: parent.width - 24px; text: "• " + line; size: 12px; wrap: true; tone: Theme.c.ink; }
+                    }
+                }
+
+                // All clear
+                if Profile.coop-blockers.length == 0 && Profile.coop-warnings.length == 0 : Rectangle {
+                    height: ok-in.preferred-height + 2 * Theme.hair; vertical-stretch: 0;
+                    Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 4px; border-width: Theme.hair; border-color: Theme.c.ok.mix(Theme.c.line, 45%); background: Theme.c.ok_soft; }
+                    ok-in := HorizontalLayout { x: Theme.hair; y: Theme.hair; width: parent.width - 2 * Theme.hair; padding: 12px; spacing: 8px; alignment: start;
+                        Mid { Icon { size: 15px; source: @image-url("icons/circle-check-2.svg"); tint: Theme.c.ok; } }
+                        Mid { T { text: Tr.t("coop.check.all_clear"); size: 12.5px; weight: 600; tone: Theme.c.ok; } }
+                    }
+                }
+
+                // ZombieBuddy + Backup status
+                Rectangle {
+                    height: info-in.preferred-height + 2 * Theme.hair; vertical-stretch: 0;
+                    Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 4px; border-width: Theme.hair; border-color: Theme.c.line; background: Theme.c.ground; }
+                    info-in := VerticalLayout { x: Theme.hair; y: Theme.hair; width: parent.width - 2 * Theme.hair; padding: 12px; spacing: 8px; alignment: start;
+                        T { width: parent.width - 24px; text: Profile.coop-zb; size: 12px; wrap: true; tone: Theme.c.ink_2; }
+                        if Profile.coop-viewpoint : T { width: parent.width - 24px; text: Tr.t("coop.check.viewpoint_note"); size: 12px; wrap: true; tone: Theme.c.accent; }
+                        Rectangle { height: 28px; vertical-stretch: 0;
+                            T { x: 0; y: (28px - self.height) / 2; width: parent.width - sv-btn.preferred-width - 10px; text: Profile.coop-backup; size: 12px; tone: Theme.c.ink_2; }
+                            sv-btn := Btn { x: parent.width - self.preferred-width; y: 0; subtle: true; icon: @image-url("icons/save-1_75.svg"); text: Tr.t("nav.saves"); clicked => { Profile.coop-open = false; Profile.open-coop-saves(); } }
+                        }
+                    }
+                }
+
+                // Bottom launch bar
+                HorizontalLayout { alignment: end; spacing: 8px;
+                    Btn { text: Tr.t("common.cancel"); clicked => { Profile.coop-open = false; } }
+                    Btn {
+                        primary: true;
+                        big: true;
+                        enabled: Profile.coop-can-launch;
+                        icon: @image-url("icons/play-2.svg");
+                        text: !Profile.coop-can-launch
+                            ? Tr.t("coop.check.blocked_btn")
+                            : Profile.coop-has-warnings
+                                ? Tr.t("coop.check.skip_and_play")
+                                : Tr.t("coop.check.launch_now");
+                        clicked => { Profile.launch-coop(); }
+                    }
+                }
+            }
+        }
+    }
+}
 
 export component Reading inherits Rectangle {
     property <bool> staged: Profile.stage != ""; property <length> wide: min(520px, root.width - 32px);
