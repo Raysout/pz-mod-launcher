@@ -27322,5 +27322,83 @@
         }
       ]
     }
+  },
+  "viewpoint_catalog_read {}": {
+    "ok": [
+      "C:\\Users\\demo\\AppData\\Roaming\\PZModManager\\viewpoint-catalog.json",
+      {
+        "version": 1,
+        "entries": [
+          {
+            "id": 3619862853,
+            "title": "ZombieBuddy",
+            "role": "core",
+            "status": "verified",
+            "note": "Обязательный загрузчик Java-патчей — нужен каждому игроку в коопе."
+          },
+          {
+            "id": 3809306528,
+            "title": "Project Viewpoint",
+            "role": "core",
+            "status": "verified",
+            "note": "Камера от первого/третьего лица для Build 42 (требует ZombieBuddy)."
+          },
+          {
+            "id": 3789229484,
+            "title": "ZBetter Mod List",
+            "role": "ui",
+            "status": "untested",
+            "note": "Проверить совместимость HUD при активном Viewpoint."
+          }
+        ],
+        "presets": [
+          {
+            "id": "viewpoint-mp-base",
+            "name": "Viewpoint + Multiplayer Base",
+            "note": "Проверенная база: ZombieBuddy + Project Viewpoint для коопа на Build 42.",
+            "ids": [
+              3619862853,
+              3809306528
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "profile_coop_check {\"id\":\"mi-partida\"}": {
+    "ok": {
+      "blockers": [
+        {
+          "code": "missing_deps",
+          "detail": "1",
+          "blocking": true
+        },
+        {
+          "code": "game_version",
+          "detail": "1",
+          "blocking": true
+        }
+      ],
+      "warnings": [
+        {
+          "code": "conflicts_warn",
+          "detail": "5",
+          "blocking": false
+        },
+        {
+          "code": "session_changes",
+          "detail": "5",
+          "blocking": false
+        }
+      ],
+      "changes_summary": "5",
+      "latest_backup_made": 1798113600,
+      "uses_viewpoint": true,
+      "needs_zombiebuddy": true,
+      "zb_installed": "2.3.4"
+    }
+  },
+  "profile_friend_guide {\"id\":\"mi-partida\",\"lang\":\"ru\"}": {
+    "ok": "=== Памятка для игры вместе: Java survival ===\nВерсия Project Zomboid: 42.23.0\n\n1. ОБЯЗАТЕЛЬНО: Установите ZombieBuddy (нужен КАЖДОМУ игроку, в сборке есть Project Viewpoint):\n   - Подпишитесь на ZombieBuddy: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853\n   - Откройте Настройки → ZombieBuddy в PZ Mod Manager и нажмите «Установить».\n\n2. Импорт профиля (.pzprofile):\n   - Скачайте отправленный файл .pzprofile.\n   - В PZ Mod Manager нажмите «Импорт профиля» и подпишитесь на недостающие моды.\n\nСписок модов в Workshop (2):\n- ZombieBuddy: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853\n- Project Viewpoint: https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528\n"
   }
 }

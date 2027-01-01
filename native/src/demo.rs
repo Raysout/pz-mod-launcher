@@ -294,6 +294,12 @@ fn pose(s: &std::rc::Rc<State>) {
     if arg("--panel").is_some() {
         log.invoke_toggle_panel();
     }
+    if arg("--vp").is_some() {
+        s.ui.global::<Ws>().invoke_set_list_mode(3, "".into());
+    }
+    if arg("--coop").is_some() {
+        s.ui.global::<Profile>().invoke_open_coop();
+    }
     slint::Timer::single_shot(std::time::Duration::from_millis(150), pose_map);
     if let Some(what) = arg("--importing") {
         s.ui.global::<Home>().set_importing(true);
