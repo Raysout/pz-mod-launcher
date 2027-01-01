@@ -123,7 +123,7 @@ component Dial inherits Rectangle {
         Rectangle { x: one; width: Theme.hair; background: Theme.c.line_strong; } Rectangle { x: parent.width - one - Theme.hair; width: Theme.hair; background: Theme.c.line_strong; } }
     less := Press { x: Theme.hair; y: Theme.hair; width: 34px - Theme.hair; height: 40px - 2 * Theme.hair; name: Tr.t("settings.scale_less"); enabled: Settings.scale > 90; clicked => { to(Settings.scale - 5); }
         Rectangle { background: less.hover ? Theme.c.surface_2 : transparent; } Icon { x: (34px - Theme.hair - 14px) / 2; y: (parent.height - 14px) / 2; source: @image-url("icons/minus-2.svg"); tint: less.enabled ? Theme.c.ink : Theme.c.ink_3; } if less.ring : Ring { } }
-    Ink { x: 35px; y: 8px; width: 87px; text: Settings.scale + (Tr.language == "en" ? "%" : " %"); num: true; weight: 600; lh: 13px; align: center; }
+    Ink { x: 35px; y: 8px; width: 87px; text: Settings.scale + (Tr.language == "es" ? " %" : "%"); num: true; weight: 600; lh: 13px; align: center; }
     FocusScope { x: 35px; y: 1px; width: 87px; height: 38px; focus-on-click: false;
         focus-gained(why) => { root.ring = Keyed.ring(why); } focus-lost => { root.ring = false; }
         key-pressed(e) => {
@@ -188,7 +188,7 @@ export component SettingsScreen inherits Scroll {
             Group { tag: Tr.t("settings.motion");
                 Left { Segments { name: Tr.t("settings.motion"); options: [Tr.t("settings.motion.system"), Tr.t("settings.motion.on"), Tr.t("settings.motion.off")]; current: Settings.motion; picked(i) => { Settings.set-motion(i); } } }
                 Help { room: root.room; text: Tr.t("settings.motion_help"); } }
-            Group { tag: Tr.t("settings.language"); Left { Segments { name: Tr.t("settings.language"); options: ["Español", "English"]; current: Tr.language == "en" ? 1 : 0; picked(i) => { Shell.set-language(i); } } } }
+            Group { tag: Tr.t("settings.language"); Left { Segments { name: Tr.t("settings.language"); options: ["Русский", "English", "Español"]; current: Tr.language == "ru" ? 0 : Tr.language == "en" ? 1 : 2; picked(i) => { Shell.set-language(i); } } } }
 
             if Settings.ready : Title { text: Tr.t("settings.section.play"); }
             if Settings.ready : Group { tag: Tr.t("settings.window");

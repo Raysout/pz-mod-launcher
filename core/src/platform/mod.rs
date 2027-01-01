@@ -310,14 +310,36 @@ pub fn local_time(seconds: i64) -> Option<[u16; 6]> {
     linux::local_time(seconds)
 }
 
-pub fn speaks_spanish() -> bool {
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn language_from_win_primary(primary: u16) -> &'static str {
+    const LANG_SPANISH: u16 = 0x0a;
+    const LANG_RUSSIAN: u16 = 0x19;
+    match primary {
+        LANG_RUSSIAN => "ru",
+        LANG_SPANISH => "es",
+        _ => "en",
+    }
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub(crate) fn language_from_posix(locale: &str) -> &'static str {
+    if locale.starts_with("ru") {
+        "ru"
+    } else if locale.starts_with("es") {
+        "es"
+    } else {
+        "en"
+    }
+}
+
+pub fn system_language() -> &'static str {
     #[cfg(windows)]
-    return windows::speaks_spanish();
+    return windows::system_language();
     #[cfg(not(windows))]
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty()))
-        .is_some_and(|v| v.starts_with("es"))
+        .map_or("en", |v| language_from_posix(&v))
 }
 
 pub fn same_name(a: &str, b: &str) -> bool {
@@ -348,5 +370,20 @@ impl NoWindow for std::process::Command {
         }
         #[cfg(not(windows))]
         self
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+
+    #[test]
+    fn detects_russian_spanish_and_english() {
+        assert_eq!(language_from_win_primary(0x19), "ru");
+        assert_eq!(language_from_win_primary(0x0a), "es");
+        assert_eq!(language_from_win_primary(0x09), "en");
+        assert_eq!(language_from_posix("ru_RU.UTF-8"), "ru");
+        assert_eq!(language_from_posix("es_ES.UTF-8"), "es");
+        assert_eq!(language_from_posix("en_US.UTF-8"), "en");
     }
 }

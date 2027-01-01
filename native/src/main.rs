@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-slint::include_modules!();
+pub use pzmm_ui::*;
 
 macro_rules! on {
     ($ui:ident, $name:ident, |$s:ident $(, $a:ident)*| $body:expr) => {
@@ -130,17 +130,12 @@ fn start(ui: &App, source: Source, prefs: pzmm_app::Preferences) -> Rc<State> {
     let tr = ui.global::<Tr>();
     tr.on_look(|key, language| texts::text(&key, &language).into());
     tr.on_look_with(|key, value, language| texts::fill(&key, &language, &[("n", &value)]).into());
-    let language = s.pref("idioma").filter(|l| l == "es" || l == "en");
+    let language = s
+        .pref("idioma")
+        .filter(|l| matches!(l.as_str(), "ru" | "en" | "es"));
     tr.set_language(
         language
-            .unwrap_or_else(|| {
-                if pzmm_core::platform::speaks_spanish() {
-                    "es"
-                } else {
-                    "en"
-                }
-                .into()
-            })
+            .unwrap_or_else(|| pzmm_core::platform::system_language().into())
             .into(),
     );
     if !cfg!(windows) {

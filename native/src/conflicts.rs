@@ -396,7 +396,11 @@ fn finding(
             }
         }
         Kind::JavaLinkBroken { missing, total, .. } => {
-            let class = if l == "en" { "(class)" } else { "(clase)" };
+            let class = match l {
+                "ru" => "(класс)",
+                "en" => "(class)",
+                _ => "(clase)",
+            };
             let named: Vec<String> = missing
                 .iter()
                 .map(|m| m.replace("(clase)", class))

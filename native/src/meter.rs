@@ -654,7 +654,7 @@ impl Report<'_> {
                 .collect();
             let Some(now) = xs.last() else { continue };
             has.insert(key);
-            let unit = if p.l == "en" && unit == " %" {
+            let unit = if (p.l == "en" || p.l == "ru") && unit == " %" {
                 "%"
             } else {
                 unit

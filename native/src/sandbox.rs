@@ -485,16 +485,7 @@ fn pages(s: &State, e: &Editor) {
                 id: p.id.as_str().into(),
                 title: title_of(s, p).into(),
                 n: if n > 0 { n.to_string() } else { String::new() }.into(),
-                tip: s
-                    .count(
-                        if n == 1 {
-                            "sb.n_changed_one"
-                        } else {
-                            "sb.n_changed"
-                        },
-                        n,
-                    )
-                    .into(),
+                tip: s.count("sb.n_changed", n).into(),
                 current: !filters && e.page.as_ref() == Some(&p.id),
                 head: false,
             });

@@ -5,7 +5,6 @@ use std::path::Path;
 use serde_json::Value;
 
 fn main() {
-    slint_build::compile("ui/app.slint").unwrap();
     let out = std::env::var("OUT_DIR").unwrap();
     let read = |p: &str| {
         println!("cargo:rerun-if-changed={p}");
@@ -14,16 +13,20 @@ fn main() {
             .replace("\r\n", "\n")
     };
     let mut code = String::new();
-    for (name, file) in [("ES", "texts/es.json"), ("EN", "texts/en.json")] {
+    for (name, file) in [
+        ("ES", "texts/es.json"),
+        ("EN", "texts/en.json"),
+        ("RU", "texts/ru.json"),
+    ] {
         let list: BTreeMap<String, String> = serde_json::from_str(&read(file)).expect(file);
         let list: Vec<_> = list.into_iter().collect();
         writeln!(code, "pub static {name}: &[(&str, &str)] = &{list:?};").unwrap();
     }
-    let errors: Vec<(String, String)> =
+    let errors: Vec<(String, String, String)> =
         serde_json::from_str(&read("texts/errors.json")).expect("texts/errors.json");
-    writeln!(code, "pub static ERRORS: &[(&[Part], &str)] = &[").unwrap();
-    for (message, en) in errors {
-        writeln!(code, "(&[{}], {en:?}),", pieces(&message).join(", ")).unwrap();
+    writeln!(code, "pub static ERRORS: &[(&[Part], &str, &str)] = &[").unwrap();
+    for (message, en, ru) in errors {
+        writeln!(code, "(&[{}], {en:?}, {ru:?}),", pieces(&message).join(", ")).unwrap();
     }
     code.push_str("];\n");
     println!("cargo:rerun-if-env-changed=PZMM_TEST_CONF");

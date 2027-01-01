@@ -163,11 +163,7 @@ fn saves(s: &State) {
     let mut missing: Vec<&String> = o.gaps.iter().flat_map(|g| &g.missing).collect();
     missing.sort();
     missing.dedup();
-    let mods = if missing.len() == 1 {
-        s.t("saves.mods_one")
-    } else {
-        s.count("saves.mods", missing.len())
-    };
+    let mods = s.count("saves.mods", missing.len());
     let summary = if let [g] = &o.gaps[..] {
         s.fill("saves.summary_one", &[("p", &g.name), ("m", &mods)])
     } else {

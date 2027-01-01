@@ -1,3 +1,5 @@
+use pzmm_core::plural::{PluralForm, form, parse_count};
+
 #[derive(Debug)]
 pub enum Part {
     Text(&'static str),
@@ -16,7 +18,15 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/texts.rs"));
 }
 
-pub use generated::{EN, ERRORS, ES, VERSION};
+pub use generated::{EN, ERRORS, ES, RU, VERSION};
+
+fn table(language: &str) -> &'static [(&'static str, &'static str)] {
+    match language {
+        "ru" => RU,
+        "en" => EN,
+        _ => ES,
+    }
+}
 
 fn find(list: &'static [(&str, &str)], key: &str) -> Option<&'static str> {
     list.binary_search_by(|(k, _)| (*k).cmp(key))
@@ -25,21 +35,63 @@ fn find(list: &'static [(&str, &str)], key: &str) -> Option<&'static str> {
 }
 
 pub fn text(key: &str, language: &str) -> String {
-    let list = if language == "en" { EN } else { ES };
+    let list = table(language);
     let linux = cfg!(target_os = "linux").then(|| format!("{key}@linux"));
     linux
         .and_then(|k| find(list, &k))
         .or_else(|| find(list, key))
+        .or_else(|| find(EN, key))
         .or_else(|| find(ES, key))
         .unwrap_or(key)
         .to_string()
 }
 
+fn placeholders_satisfied(tpl: &str, values: &[(&str, &str)]) -> bool {
+    let mut rest = tpl;
+    while let Some(i) = rest.find('{') {
+        rest = &rest[i + 1..];
+        let Some(j) = rest.find('}') else { break };
+        let name = &rest[..j];
+        if !name.is_empty()
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !values.iter().any(|(k, _)| *k == name)
+        {
+            return false;
+        }
+        rest = &rest[j + 1..];
+    }
+    true
+}
+
 pub fn fill(key: &str, language: &str, values: &[(&str, &str)]) -> String {
-    let one = format!("{key}_one");
-    let list = if language == "en" { EN } else { ES };
-    let single = values.contains(&("n", "1")) && find(list, &one).is_some();
-    let mut s = text(if single { &one } else { key }, language);
+    let list = table(language);
+    let chosen = (key != "ws.page")
+        .then(|| {
+            values
+                .iter()
+                .find(|(k, _)| *k == "n")
+                .and_then(|(_, v)| parse_count(v))
+                .and_then(|n| match form(n, language) {
+                    PluralForm::One => {
+                        let k = format!("{key}_one");
+                        find(list, &k)
+                            .filter(|tpl| {
+                                (n == 1 || tpl.contains("{n}"))
+                                    && placeholders_satisfied(tpl, values)
+                            })
+                            .map(|_| k)
+                    }
+                    PluralForm::Few => {
+                        let k = format!("{key}_few");
+                        find(list, &k)
+                            .filter(|tpl| placeholders_satisfied(tpl, values))
+                            .map(|_| k)
+                    }
+                    PluralForm::Many => None,
+                })
+        })
+        .flatten();
+    let mut s = text(chosen.as_deref().unwrap_or(key), language);
     for (k, v) in values {
         s = s.replace(&format!("{{{k}}}"), v);
     }
@@ -47,7 +99,7 @@ pub fn fill(key: &str, language: &str, values: &[(&str, &str)]) -> String {
 }
 
 pub fn percent(n: impl std::fmt::Display, language: &str) -> String {
-    let space = if language == "en" { "" } else { " " };
+    let space = if language == "es" { " " } else { "" };
     format!("{n}{space}%")
 }
 
@@ -63,12 +115,12 @@ pub fn error(message: &str, language: &str) -> String {
 }
 
 pub fn error_inside(message: &str, language: &str) -> String {
-    if language != "en" {
+    if language == "es" {
         return message.to_string();
     }
-    for (parts, en) in ERRORS {
+    for (parts, en, ru) in ERRORS {
         if let Some(found) = matches(parts, message) {
-            let mut s = en.to_string();
+            let mut s = if language == "ru" { *ru } else { *en }.to_string();
             for (i, x) in found.iter().enumerate() {
                 s = s.replace(&format!("${}", i + 1), &error_inside(x, language));
             }
@@ -120,13 +172,48 @@ pub fn size(bytes: u64, language: &str) -> String {
             s.replace('.', ",")
         }
     };
+    let (gb, mb, kb) = if language == "ru" {
+        ("ГБ", "МБ", "КБ")
+    } else {
+        ("GB", "MB", "KB")
+    };
     const MB: f64 = 1024.0 * 1024.0;
     let b = bytes as f64;
     if b >= MB * 1024.0 {
-        format!("{} GB", short(b / MB / 1024.0))
+        format!("{} {gb}", short(b / MB / 1024.0))
     } else if b >= MB {
-        format!("{} MB", short(b / MB))
+        format!("{} {mb}", short(b / MB))
     } else {
-        format!("{} KB", (b / 1024.0).round().max(1.0))
+        format!("{} {kb}", (b / 1024.0).round().max(1.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ru_translations_and_plurals_work() {
+        assert_eq!(text("nav.settings", "ru"), "Настройки");
+        assert_eq!(text("nav.settings", "en"), "Settings");
+        assert_eq!(text("nav.settings", "es"), "Ajustes");
+        assert_eq!(fill("import.mods", "ru", &[("n", "1")]), "1 мод");
+        assert_eq!(fill("import.mods", "ru", &[("n", "2")]), "2 мода");
+        assert_eq!(fill("import.mods", "ru", &[("n", "5")]), "5 модов");
+        assert_eq!(fill("import.mods", "ru", &[("n", "11")]), "11 модов");
+        assert_eq!(fill("import.mods", "ru", &[("n", "21")]), "21 мод");
+        assert_eq!(fill("import.mods", "ru", &[("n", "22")]), "22 мода");
+        assert_eq!(fill("import.mods", "ru", &[("n", "25")]), "25 модов");
+    }
+
+    #[test]
+    fn ru_error_translation_and_size_work() {
+        assert_eq!(
+            error("no existe ese perfil", "ru"),
+            "Такого профиля не существует"
+        );
+        assert_eq!(error("no existe ese perfil", "en"), "That profile does not exist");
+        assert_eq!(size(1536 * 1024, "ru"), "1,5 МБ");
+        assert_eq!(size(1536 * 1024, "en"), "1.5 MB");
     }
 }

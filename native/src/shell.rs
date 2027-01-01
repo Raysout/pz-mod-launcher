@@ -60,7 +60,11 @@ pub fn connect(s: &Rc<State>) {
     });
     shell.on_set_language(|i| {
         if let Some(s) = state() {
-            let language = if i == 1 { "en" } else { "es" };
+            let language = match i {
+                0 => "ru",
+                1 => "en",
+                _ => "es",
+            };
             s.remember("idioma", Some(language));
             s.ui.global::<Tr>().set_language(language.into());
             show(&s);

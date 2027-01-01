@@ -81,12 +81,11 @@ pub(super) fn local_time(seconds: i64) -> Option<[u16; 6]> {
     ])
 }
 
-pub(super) fn speaks_spanish() -> bool {
+pub(super) fn system_language() -> &'static str {
     use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
     // SAFETY: no arguments; it only reads a setting.
     let language = unsafe { GetUserDefaultUILanguage() };
-    const LANG_SPANISH: u16 = 0x0a;
-    language & 0x3ff == LANG_SPANISH
+    super::language_from_win_primary(language & 0x3ff)
 }
 
 pub(super) fn show_window(title: &str) -> bool {

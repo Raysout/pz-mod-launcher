@@ -28,6 +28,7 @@ pub mod mods;
 pub mod order;
 pub mod paths;
 pub mod platform;
+pub mod plural;
 pub mod probe;
 pub mod profiles;
 pub mod sandbox;

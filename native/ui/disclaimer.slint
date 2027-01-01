@@ -10,7 +10,7 @@ export component Disclaimer inherits Scroll {
     content: sheet.preferred-height + 96px;
     sheet := VerticalLayout {
         x: (root.inner - root.w) / 2; y: 48px; width: root.w; alignment: start;
-        Left { Segments { name: Tr.t("settings.language"); options: ["Español", "English"]; current: Tr.language == "en" ? 1 : 0; picked(i) => { Shell.set-language(i); } } }
+        Left { Segments { name: Tr.t("settings.language"); options: ["Русский", "English", "Español"]; current: Tr.language == "ru" ? 0 : Tr.language == "en" ? 1 : 2; picked(i) => { Shell.set-language(i); } } }
         Rectangle { height: 18px; }
         T { width: root.w; text: Tr.t("disclaimer.title"); size: 19px; weight: 600; wrap: true; }
         Rectangle { height: 14px; }

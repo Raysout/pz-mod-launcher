@@ -55,7 +55,11 @@ pub(crate) fn definition_sandbox(
 }
 
 pub(crate) fn language_tr(language: &str) -> &'static str {
-    if language == "en" { "EN" } else { "ES" }
+    match language {
+        "en" => "EN",
+        "ru" => "RU",
+        _ => "ES",
+    }
 }
 
 pub fn sandbox_schema(app: App, id: String, language: String) -> R<SandboxSchema> {
@@ -272,4 +276,16 @@ pub fn sandbox_save(
         )?;
     }
     Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::language_tr;
+
+    #[test]
+    fn maps_ui_languages_to_pz_translate_codes() {
+        assert_eq!(language_tr("ru"), "RU");
+        assert_eq!(language_tr("en"), "EN");
+        assert_eq!(language_tr("es"), "ES");
+    }
 }

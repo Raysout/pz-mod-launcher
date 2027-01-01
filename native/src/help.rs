@@ -538,7 +538,7 @@ pub fn show(s: &Rc<State>) {
             capital(s.t("diag.end.java_crash")),
             capital(s.t("help.piece.clash")),
             capital(s.t("help.piece.blocks")),
-            capital(s.t("maps.cell_shared_one")),
+            capital(s.count("maps.cell_shared", 1)),
             s.fill("conflict.fix.Win", &[("d", "Tomb’s Player Body")]),
             s.fill("conflict.fix.Enable", &[("d", "Neat UI")]),
         ]
