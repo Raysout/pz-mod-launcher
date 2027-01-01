@@ -568,3 +568,110 @@ pub fn mod_changes(copy: &CopyInfo, now: &BTreeMap<String, u64>) -> ModChanges {
     }
     out
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LatestBackup {
+    pub made: u64,
+    pub from_game: bool,
+}
+
+/// Picks the latest intact world backup timestamp for `profile_id`.
+/// Prefers backups stored under `Place::Profile(profile_id)` and falls back to
+/// `Place::Game` when the profile has no dedicated backups of its own.
+pub fn latest_backup_for(
+    profile_id: &str,
+    entries: impl IntoIterator<Item = (Place, u64, bool)>,
+) -> Option<LatestBackup> {
+    let mut profile_best: Option<u64> = None;
+    let mut game_best: Option<u64> = None;
+    for (place, made, damaged) in entries {
+        if damaged || made == 0 {
+            continue;
+        }
+        match place {
+            Place::Profile(id) if id == profile_id => {
+                profile_best = Some(profile_best.map_or(made, |prev| prev.max(made)));
+            }
+            Place::Game => {
+                game_best = Some(game_best.map_or(made, |prev| prev.max(made)));
+            }
+            Place::Profile(_) => {}
+        }
+    }
+    if let Some(made) = profile_best {
+        Some(LatestBackup {
+            made,
+            from_game: false,
+        })
+    } else {
+        game_best.map(|made| LatestBackup {
+            made,
+            from_game: true,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefers_profile_backup_over_game_backup() {
+        let entries = [
+            (Place::Game, 2000, false),
+            (Place::Profile("coop".into()), 1500, false),
+            (Place::Profile("coop".into()), 1800, false),
+            (Place::Profile("other".into()), 9999, false),
+        ];
+        assert_eq!(
+            latest_backup_for("coop", entries),
+            Some(LatestBackup {
+                made: 1800,
+                from_game: false,
+            })
+        );
+    }
+
+    #[test]
+    fn falls_back_to_game_backup_when_profile_has_none() {
+        let entries = [
+            (Place::Game, 1200, false),
+            (Place::Game, 2400, false),
+            (Place::Profile("other".into()), 5000, false),
+        ];
+        assert_eq!(
+            latest_backup_for("solo", entries),
+            Some(LatestBackup {
+                made: 2400,
+                from_game: true,
+            })
+        );
+    }
+
+    #[test]
+    fn ignores_damaged_and_zero_timestamp_backups() {
+        let entries = [
+            (Place::Profile("coop".into()), 9000, true),
+            (Place::Profile("coop".into()), 0, false),
+            (Place::Game, 5000, true),
+            (Place::Game, 3000, false),
+        ];
+        assert_eq!(
+            latest_backup_for("coop", entries),
+            Some(LatestBackup {
+                made: 3000,
+                from_game: true,
+            })
+        );
+    }
+
+    #[test]
+    fn returns_none_when_no_usable_backup_exists() {
+        let entries = [
+            (Place::Profile("other".into()), 4000, false),
+            (Place::Profile("coop".into()), 5000, true),
+        ];
+        assert_eq!(latest_backup_for("coop", entries), None);
+        assert_eq!(latest_backup_for("coop", []), None);
+    }
+}
