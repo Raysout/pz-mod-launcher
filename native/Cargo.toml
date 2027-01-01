@@ -11,18 +11,18 @@ gif = "0.14.2"
 minisign-verify = "0.3.2"
 pzmm-app = { path = "../app" }
 pzmm-core = { path = "../core" }
+pzmm-ui = { path = "ui-crate" }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = "1.0.154"
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "accessibility", "image-default-formats", "unstable-winit-030"] }
 
 [features]
-live = ["slint/live-preview", "demo"]
+live = ["pzmm-ui/live", "slint/live-preview", "demo"]
 demo = []
 update-test = []
 
 [build-dependencies]
 serde_json = "1.0.154"
-slint-build = "=1.19.1"
 
 [profile.dev]
 debug = false
@@ -40,7 +40,12 @@ codegen-units = 1
 opt-level = "s"
 codegen-units = 16
 
+[profile.release.package.pzmm-ui]
+opt-level = "s"
+codegen-units = 16
+
 [workspace]
+members = [".", "ui-crate"]
 
 [patch.crates-io]
 i-slint-core = { path = "vendor/i-slint-core-1.19.1" }
