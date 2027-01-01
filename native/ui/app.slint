@@ -1,7 +1,7 @@
 import { Theme, Tr, Colors } from "theme.slint";
 import { T, Ink, Line, Plate, Icon, Mid, Left, Btn, Press, Ring, Tips, Win, Measure, Rich, Word, Moving, Keys, Keyed, Field, Scroll, BadgeKind, StatusBadge } from "base.slint";
 import { Shell, Screen, ProfileEntry, Account, Notice, Copying } from "shell.slint";
-import { Profile, Tab, Run, Header, Empty, Reading, RowsShape } from "profile.slint";
+import { Profile, Tab, Run, Header, SubBar, Empty, Reading, RowsShape } from "profile.slint";
 import { Order, OrderRow, Stroke, Dot, Add, AddRow, OrderTable } from "order.slint";
 import { Notices, BlockLine, SaveRow, ProposalRow, Over } from "notices.slint";
 import { Conflicts, ConflictRow, ConflictLine, FixButton, Keep, ConflictsTab } from "conflicts.slint";
@@ -92,12 +92,22 @@ component LastLines inherits Rectangle {
 }
 
 component ProfileScreen inherits Rectangle {
-    property <Tab> tab: Profile.tab; changed tab => { Profile.entered(); } init => { Profile.entered(); }
+    property <Tab> tab: Profile.tab;
+    property <Tab> prev-non-settings: Tab.order;
+    changed tab => {
+        if (tab == Tab.sandbox || tab == Tab.export) { Profile.last-server = tab; }
+        if (tab == Tab.conflicts || tab == Tab.console) { Profile.last-check = tab; }
+        if (tab == Tab.settings) { Profile.before-settings = prev-non-settings; }
+        else { prev-non-settings = tab; }
+        Profile.entered();
+    }
+    init => { Profile.entered(); }
     if !Profile.any : Empty { title: Tr.t("empty.profiles.title"); text: Tr.t("empty.profiles.text"); Btn { primary: true; big: true; text: Tr.t("empty.profiles.import"); clicked => { Profile.first(true); } } Btn { big: true; text: Tr.t("empty.profiles.empty"); clicked => { Profile.first(false); } } }
     if Profile.any && Profile.error != "" : Empty { title: Tr.t("error.profile"); text: Profile.error; error: true; Btn { text: Tr.t("error.profile.retry"); clicked => { Profile.reload(); } } }
     if Profile.any && Profile.error == "" && !Profile.ready : Reading { }
     if Profile.any && Profile.error == "" && Profile.ready : VerticalLayout {
         Header { }
+        if Profile.tab == Tab.sandbox || Profile.tab == Tab.export || Profile.tab == Tab.conflicts || Profile.tab == Tab.console || Profile.tab == Tab.settings : SubBar { }
         place := Rectangle { vertical-stretch: 1; clip: true;
             if Profile.tab == Tab.order : VerticalLayout {
                 Over { room: place.height; }

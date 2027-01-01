@@ -10,7 +10,8 @@ export global Profile {
     in property <string> name; in property <string> active; in property <string> of; in property <string> blocked; in property <string> warned; in property <string> problems-tip;
     in property <int> rows; in property <int> blocks; in property <int> warnings; in property <int> infos;
     in property <int> console-errors; in property <string> console-tip; in property <string> end-title; in property <string> end-lines;
-    in-out property <Tab> tab; in property <bool> taken; in-out property <bool> show-detail; in-out property <bool> narrow;
+    in-out property <Tab> tab; in-out property <Tab> last-server: Tab.sandbox; in-out property <Tab> last-check: Tab.conflicts; in-out property <Tab> before-settings: Tab.order;
+    in property <bool> taken; in-out property <bool> show-detail; in-out property <bool> narrow;
     in property <Run> run; in property <string> run-text; in property <bool> in-game; in property <bool> can-stop; in property <bool> stopping; in property <bool> open-game;
     callback entered();
     callback reload(); callback sort(); callback play(); callback stop(); callback cancel-trial(); callback first(bool);
@@ -44,34 +45,109 @@ component TabButton inherits Rectangle {
 
 component Tabs inherits Rectangle {
     height: 32px; clip: true;
-    property <int> room: self.width <= 664px ? 2 : self.width <= 730px ? 1 : 0;
-    property <int> at: Profile.tab == Tab.order ? 0 : Profile.tab == Tab.conflicts ? 1 : Profile.tab == Tab.maps ? 2 : Profile.tab == Tab.export ? 3 : Profile.tab == Tab.sandbox ? 4 : Profile.tab == Tab.console ? 5 : Profile.tab == Tab.performance ? 6 : 7;
-    property <[Tab]> all: [Tab.order, Tab.conflicts, Tab.maps, Tab.export, Tab.sandbox, Tab.console, Tab.performance, Tab.settings];
+    property <int> room: self.width <= 540px ? 2 : self.width <= 620px ? 1 : 0;
+    property <int> at: Profile.tab == Tab.order ? 0
+        : Profile.tab == Tab.maps ? 1
+        : (Profile.tab == Tab.sandbox || Profile.tab == Tab.export) ? 2
+        : (Profile.tab == Tab.conflicts || Profile.tab == Tab.console) ? 3
+        : Profile.tab == Tab.performance ? 4
+        : -1;
+    property <int> check-total: Profile.blocks + Profile.warnings + Profile.console-errors;
+    property <bool> check-red: Profile.blocks > 0 || Profile.console-errors > 0;
+    property <string> check-tip: Profile.problems-tip != "" && Profile.console-tip != ""
+        ? Profile.problems-tip + " · " + Profile.console-tip
+        : Profile.problems-tip != "" ? Profile.problems-tip : Profile.console-tip;
     property <bool> ring;
-    function go(i: int) { Profile.tab = all[i]; }
+    function go(i: int) {
+        if (i == 0) { Profile.tab = Tab.order; }
+        else if (i == 1) { Profile.tab = Tab.maps; }
+        else if (i == 2) { Profile.tab = Profile.last-server; }
+        else if (i == 3) { Profile.tab = Profile.last-check; }
+        else if (i == 4) { Profile.tab = Tab.performance; }
+    }
     accessible-role: tab-list; accessible-label: Tr.t("profile.tabs");
     property <length> line-x; property <length> line-w;
     animate line-x, line-w { duration: Theme.dur; easing: cubic-bezier(0.16, 1, 0.3, 1); }
     FocusScope { focus-on-click: false;
         focus-gained(why) => { root.ring = Keyed.ring(why); } focus-lost => { root.ring = false; }
         key-pressed(e) => {
-            if (e.text == Key.RightArrow) { go(mod(root.at + 1, 8)); return accept; } if (e.text == Key.LeftArrow) { go(mod(root.at + 7, 8)); return accept; }
-            if (e.text == Key.Home) { go(0); return accept; } if (e.text == Key.End) { go(7); return accept; }
+            if (e.text == Key.RightArrow) { go(root.at < 0 ? 0 : mod(root.at + 1, 5)); return accept; }
+            if (e.text == Key.LeftArrow) { go(root.at < 0 ? 4 : mod(root.at + 4, 5)); return accept; }
+            if (e.text == Key.Home) { go(0); return accept; } if (e.text == Key.End) { go(4); return accept; }
             reject
         } }
     view := Flickable { width: root.width; height: 32px; interactive: false; content-width: max(row.preferred-width, root.width); content-height: 32px;
         row := HorizontalLayout { x: 0; width: self.preferred-width; height: 32px; spacing: root.room == 2 ? 3px : 2px;
-            for k[i] in ["order", "conflicts", "maps", "export", "sandbox", "console", "performance", "settings"] : tab := TabButton {
+            for k[i] in ["mods", "maps", "server", "check", "performance"] : tab := TabButton {
                 on: i == root.at; room: root.room; ring: root.ring && i == root.at;
-                long: Tr.t("profile.tab." + k); text: i == 0 || i == 7 ? Tr.t("profile.tab." + k + "_short") : self.long;
-                badge: i == 1 && Profile.blocks + Profile.warnings > 0 ? Profile.blocks + Profile.warnings : i == 5 && Profile.console-errors > 0 ? Profile.console-errors : ""; red: i == 5 || Profile.blocks > 0; tip: i == 5 && self.badge != "" ? Profile.console-tip : i == 1 && self.badge != "" ? Profile.problems-tip : i == 0 || i == 7 ? self.long : "";
+                long: Tr.t("profile.tab." + k); text: self.long;
+                badge: i == 3 && root.check-total > 0 ? root.check-total : "";
+                red: i == 3 && root.check-red;
+                tip: i == 3 && self.badge != "" ? root.check-tip : "";
                 picked => { root.go(i); }
                 property <length> from: self.x; property <length> room-taken: self.width; property <bool> here: self.on;
                 function follow() { if (here) { root.line-x = from; root.line-w = room-taken; } }
                 changed from => { follow(); } changed room-taken => { follow(); } changed here => { follow(); } init => { follow(); }
             } }
-        Plate { at: { x: view.absolute-position.x + view.content-x + root.line-x, y: view.absolute-position.y + 30px }; x: root.line-x; y: 30px; w: round(root.line-w / 1px) * 1px; h: 2px; background: Theme.c.shell_accent; } }
+        if root.at >= 0 : Plate { at: { x: view.absolute-position.x + view.content-x + root.line-x, y: view.absolute-position.y + 30px }; x: root.line-x; y: 30px; w: round(root.line-w / 1px) * 1px; h: 2px; background: Theme.c.shell_accent; } }
     if view.content-width + view.content-x > root.width + 1px : Rectangle { x: root.width - 32px; width: 32px; background: @linear-gradient(90deg, Theme.c.shell.transparentize(1) 0%, Theme.c.shell 100%); }
+}
+
+component SubTabBtn inherits Press {
+    in property <string> text; in property <bool> on; in property <string> badge; in property <bool> red;
+    name: text; height: 26px; width: row.preferred-width; horizontal-stretch: 0; vertical-stretch: 0;
+    accessible-role: tab; accessible-item-selected: on;
+    Plate {
+        at: root.absolute-position; w: root.width; h: root.height;
+        border-radius: Theme.radius; border-width: Theme.hair;
+        border-color: root.on ? Theme.c.line_strong : transparent;
+        background: root.on ? Theme.c.surface_3 : root.hover ? Theme.c.surface_2 : transparent;
+        animate background, border-color { duration: Theme.fast; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    }
+    row := HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; spacing: 6px;
+        Mid { Ink { text: root.text; size: 12px; weight: root.on ? 600 : 500; tone: root.on || root.hover ? Theme.c.ink : Theme.c.ink_2; } }
+        if root.badge != "" : Mid {
+            Rectangle {
+                width: bnum.natural + 10px; height: 16px;
+                Plate { at: parent.absolute-position; w: parent.width; h: 16px; border-radius: 8px; background: root.red ? Theme.c.danger_soft : Theme.c.warn_soft; }
+                bnum := Ink { x: 5px; width: self.natural; text: root.badge; num: true; size: 11px; weight: 600; lh: 16px; tone: root.red ? Theme.c.danger : Theme.c.warn; }
+            }
+        }
+    }
+    if root.ring : Ring { }
+}
+
+export component SubBar inherits Rectangle {
+    height: 38px + Theme.hair; vertical-stretch: 0; background: Theme.c.surface;
+    HorizontalLayout {
+        x: 16px; y: 5px; width: root.width - 32px; height: 28px; spacing: 6px; alignment: start;
+        if Profile.tab == Tab.sandbox || Profile.tab == Tab.export : HorizontalLayout { spacing: 4px; alignment: start;
+            SubTabBtn { text: Tr.t("profile.sub.sandbox"); on: Profile.tab == Tab.sandbox; clicked => { Profile.tab = Tab.sandbox; } }
+            SubTabBtn { text: Tr.t("profile.sub.export"); on: Profile.tab == Tab.export; clicked => { Profile.tab = Tab.export; } }
+        }
+        if Profile.tab == Tab.conflicts || Profile.tab == Tab.console : HorizontalLayout { spacing: 4px; alignment: start;
+            SubTabBtn {
+                text: Tr.t("profile.sub.conflicts");
+                on: Profile.tab == Tab.conflicts;
+                badge: Profile.blocks + Profile.warnings > 0 ? Profile.blocks + Profile.warnings : "";
+                red: Profile.blocks > 0;
+                clicked => { Profile.tab = Tab.conflicts; }
+            }
+            SubTabBtn {
+                text: Tr.t("profile.sub.console");
+                on: Profile.tab == Tab.console;
+                badge: Profile.console-errors > 0 ? Profile.console-errors : "";
+                red: true;
+                clicked => { Profile.tab = Tab.console; }
+            }
+        }
+        if Profile.tab == Tab.settings : HorizontalLayout { spacing: 10px; alignment: start;
+            Mid { Btn { subtle: true; icon: @image-url("icons/arrow-left-1_75.svg"); text: Tr.t("profile.back_to_tab"); clicked => { Profile.tab = Profile.before-settings; } } }
+            Mid { T { text: Tr.t("profile.tab.settings"); size: 12.5px; weight: 600; tone: Theme.c.ink_2; } }
+        }
+    }
+    Line { x: 0; y: root.height - self.height; width: root.width; }
 }
 
 component Running inherits Rectangle {
@@ -93,17 +169,37 @@ export component Stop inherits Rectangle {
 }
 
 export component Header inherits Rectangle {
-    height: 12px + name.height + 3px + 18.125px + 10px + 32px + Theme.hair; background: Theme.c.shell;
+    property <length> sub-y: max(name.y + name.height + 4px, 50px);
+    height: sub-y + 18.125px + 10px + 32px + Theme.hair; background: Theme.c.shell;
     name := T { x: 16px; y: 12px; width: min(self.natural, root.width - 48px - actions.preferred-width); text: Profile.name; size: 24px; weight: 600; lh: floor(28.8 * 64px / 1phx) / 64 * 1phx; tone: Theme.c.shell_ink; accessible-role: AccessibleRole.text; }
-    HorizontalLayout { x: 16px; y: name.y + name.height + 3px; height: 18.125px; width: self.preferred-width; spacing: 14px;
+    HorizontalLayout { x: 16px; y: root.sub-y; height: 18.125px; width: self.preferred-width; spacing: root.width < 640px ? 10px : 14px;
         HorizontalLayout { T { text: Profile.active + " "; num: true; size: 12.5px; tone: Theme.c.shell_ink_2; } T { text: Profile.of; num: true; size: 12.5px; tone: Theme.c.shell_ink_2; } }
         if Profile.blocked != "" : Count { icon: @image-url("icons/circle-x-2.svg"); text: Profile.blocked; tone: Theme.c.shell_danger; clicked => { Profile.tab = Tab.conflicts; } }
         if Profile.warned != "" : Count { icon: @image-url("icons/triangle-alert-2.svg"); text: Profile.warned; tone: Theme.c.shell_warn; clicked => { Profile.tab = Tab.conflicts; } }
         if Profile.blocked == "" && Profile.warned == "" : HorizontalLayout { spacing: 5px; Mid { Icon { source: @image-url("icons/check-2.svg"); tint: Theme.c.shell_ok; } } T { text: Tr.t("profile.all_fine"); size: 12.5px; weight: 500; tone: Theme.c.shell_ok; } } }
-    actions := HorizontalLayout { x: root.width - 16px - self.width; y: 12px; width: self.preferred-width; height: Profile.run == Run.idle ? 40px : 32px; spacing: 8px;
+    actions := HorizontalLayout { x: root.width - 16px - self.width; y: 10px; width: self.preferred-width; height: Profile.run == Run.idle ? 36px : 32px; spacing: 8px;
         if Profile.narrow && Profile.has-panel : Mid { Btn { frame: true; icon: @image-url("icons/panel-right-1_75.svg"); icon-size: 15px; text: Tr.t("detail.title"); clicked => { Profile.show-detail = !Profile.show-detail; } } }
         Mid { Btn { frame: true; icon: @image-url("icons/arrow-up-down-1_75.svg"); icon-size: 15px; text: Tr.t("profile.sort"); enabled: !Profile.taken && Profile.rows > 0; clicked => { Profile.sort(); } } }
-        if Profile.run == Run.idle : Btn { primary: true; frame: true; height: 40px; pad: 20px; size: 15px; weight: 600; icon: @image-url("icons/play-2.svg"); icon-size: 16px; text: Tr.t("profile.play"); clicked => { Profile.play(); } }
+        Mid { Btn {
+            frame: true;
+            on: Profile.tab == Tab.settings;
+            icon: @image-url("icons/settings-1_75.svg");
+            icon-size: 15px;
+            pad: 7px;
+            name: Tr.t("profile.tab.settings");
+            tip: Tr.t("profile.tab.settings");
+            ink: Profile.tab == Tab.settings ? Theme.c.shell_accent : Theme.c.shell_ink;
+            line: Profile.tab == Tab.settings ? Theme.c.shell_accent : Theme.shell-line-strong;
+            clicked => {
+                if (Profile.tab == Tab.settings) {
+                    Profile.tab = Profile.before-settings;
+                } else {
+                    Profile.before-settings = Profile.tab;
+                    Profile.tab = Tab.settings;
+                }
+            }
+        } }
+        if Profile.run == Run.idle : Btn { primary: true; frame: true; height: 36px; pad: 18px; size: 14.5px; weight: 600; icon: @image-url("icons/play-2.svg"); icon-size: 15px; text: Tr.t("profile.play"); clicked => { Profile.play(); } }
         if Profile.run != Run.idle : Running { }
         if Profile.run == Run.copying : Mid { Btn { frame: true; text: Tr.t("common.cancel"); clicked => { Profile.cancel-trial(); } } }
         if Profile.run == Run.starting || Profile.run == Run.playing : Mid { Stop { } } }
