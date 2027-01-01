@@ -2720,6 +2720,265 @@ pub fn profile_changes(
     Ok((!d.is_empty()).then_some(d))
 }
 
+pub fn profile_coop_check(app: App, id: String) -> R<pzmm_core::coop::CoopCheckReport> {
+    use pzmm_core::conflicts::Severity;
+    use pzmm_core::coop::{CheckItem, CoopCheckReport};
+    let e = app.state();
+    let a = store()?;
+    let p = a.load(&id).map_err(err)?;
+    let j = game(e)?;
+    let vis = profile_mods(e, &id)?;
+    let media = game_media(e)?;
+    let resolved = entries_to_analyze(e, &p, &vis);
+    let findings = conflicts::analyze(&resolved, &vis, &context(&j, &p, &media));
+
+    let uses_viewpoint = resolved.iter().filter(|x| x.enabled).any(|x| {
+        x.found
+            .and_then(|m| match m.source {
+                mods::Source::Workshop { id } => Some(id),
+                _ => None,
+            })
+            == Some(pzmm_core::viewpoint::VIEWPOINT_WORKSHOP_ID)
+            || x.id.to_ascii_lowercase().contains("viewpoint")
+    });
+    let has_java = resolved
+        .iter()
+        .filter(|x| x.enabled)
+        .filter_map(|x| x.found)
+        .any(|m| m.info.as_ref().is_some_and(|i| i.java.is_some()));
+    let needs_zombiebuddy = uses_viewpoint || has_java;
+    let zb_installed = zb::jar_version(&j.folder.join("ZombieBuddy.jar"));
+
+    let mut blockers = Vec::new();
+    let mut warnings = Vec::new();
+
+    if needs_zombiebuddy && zb_installed.is_none() {
+        blockers.push(CheckItem {
+            code: "zb_missing".into(),
+            detail: String::new(),
+            blocking: true,
+        });
+    }
+
+    let mut block_missing = 0usize;
+    let mut block_game = 0usize;
+    let mut block_other = 0usize;
+    let mut warn_count = 0usize;
+    for f in &findings {
+        match f.severity {
+            Severity::Blocks => match &f.kind {
+                conflicts::Kind::MissingDependency { .. } => block_missing += 1,
+                conflicts::Kind::GameVersion { .. } | conflicts::Kind::OnlyB41 => block_game += 1,
+                _ => block_other += 1,
+            },
+            Severity::Warning => warn_count += 1,
+            Severity::Info | Severity::Detail => {}
+        }
+    }
+    if block_missing > 0 {
+        blockers.push(CheckItem {
+            code: "missing_deps".into(),
+            detail: block_missing.to_string(),
+            blocking: true,
+        });
+    }
+    if block_game > 0 {
+        blockers.push(CheckItem {
+            code: "game_version".into(),
+            detail: block_game.to_string(),
+            blocking: true,
+        });
+    }
+    if block_other > 0 {
+        blockers.push(CheckItem {
+            code: "conflicts_block".into(),
+            detail: block_other.to_string(),
+            blocking: true,
+        });
+    }
+    if warn_count > 0 {
+        warnings.push(CheckItem {
+            code: "conflicts_warn".into(),
+            detail: warn_count.to_string(),
+            blocking: false,
+        });
+    }
+
+    if let Some(lib) = &j.library
+        && let Ok(ws) = steam::read_workshop_state(lib, PZ_APP_ID)
+    {
+        let pending_ids = ws.pending_ids();
+        let pending = resolved
+            .iter()
+            .filter(|x| x.enabled)
+            .filter_map(|x| x.found)
+            .filter(|m| match m.source {
+                mods::Source::Workshop { id } => pending_ids.contains(&id),
+                _ => false,
+            })
+            .count();
+        if pending > 0 {
+            warnings.push(CheckItem {
+                code: "mod_updates".into(),
+                detail: pending.to_string(),
+                blocking: false,
+            });
+        }
+    }
+
+    let changes_summary = profile_changes(app.clone(), id.clone())
+        .ok()
+        .flatten()
+        .filter(|d| !d.is_empty())
+        .map(|d| {
+            let total = d.added.len()
+                + d.removed.len()
+                + d.updated.len()
+                + usize::from(d.reordered)
+                + usize::from(d.game_changed());
+            warnings.push(CheckItem {
+                code: "session_changes".into(),
+                detail: total.to_string(),
+                blocking: false,
+            });
+            total.to_string()
+        });
+
+    let latest_backup_made = commands_saves::save_copies_view(app)
+        .ok()
+        .and_then(|places| {
+            let entries = places.into_iter().flat_map(|pv| {
+                let place = pzmm_core::save_copies::Place::of(&pv.place);
+                pv.saves.into_iter().flat_map(move |sv| {
+                    let place = place.clone();
+                    sv.copies
+                        .into_iter()
+                        .filter_map(move |cv| Some((place.clone()?, cv.made, cv.damaged)))
+                })
+            });
+            pzmm_core::save_copies::latest_backup_for(&id, entries).map(|b| b.made)
+        });
+
+    Ok(CoopCheckReport {
+        blockers,
+        warnings,
+        changes_summary,
+        latest_backup_made,
+        uses_viewpoint,
+        needs_zombiebuddy,
+        zb_installed,
+    })
+}
+
+pub fn profile_compare_friend(
+    app: App,
+    id: String,
+    text: String,
+) -> R<pzmm_core::coop::FriendDiff> {
+    let c: SharedProfile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("no es un perfil de PZ Mod Manager: {e}"))?;
+    if c.format != SHARED_FORMAT {
+        return Err("no es un perfil de PZ Mod Manager".into());
+    }
+    if c.version > 1 {
+        return Err("el perfil es de una versión más nueva de PZ Mod Manager".into());
+    }
+    let e = app.state();
+    let a = store()?;
+    let p = a.load(&id).map_err(err)?;
+    let vis = profile_mods(e, &id)?;
+    let workshop = game(e)
+        .ok()
+        .and_then(|j| j.library.as_ref().and_then(|b| steam::read_workshop_state(b, PZ_APP_ID).ok()));
+    let resolved = entries_to_analyze(e, &p, &vis);
+    let mine: Vec<pzmm_core::coop::FriendMod> = resolved
+        .iter()
+        .filter(|x| x.enabled)
+        .map(|x| pzmm_core::coop::FriendMod {
+            id: x.id.clone(),
+            name: x
+                .found
+                .and_then(|m| m.info.as_ref())
+                .and_then(|i| i.name.clone())
+                .unwrap_or_else(|| x.id.clone()),
+            workshop_id: x.found.and_then(|m| match m.source {
+                mods::Source::Workshop { id } => Some(id),
+                _ => None,
+            }),
+            version: x
+                .found
+                .and_then(|m| m.info.as_ref())
+                .and_then(|i| i.version_mod.clone()),
+            stamp: x.found.and_then(|m| mod_stamp(m, workshop.as_ref())),
+        })
+        .collect();
+    let theirs: Vec<pzmm_core::coop::FriendMod> = c
+        .mods
+        .iter()
+        .filter(|m| m.enabled)
+        .map(|m| pzmm_core::coop::FriendMod {
+            id: m.id.clone(),
+            name: m.id.clone(),
+            workshop_id: m.workshop_id.or_else(|| workshop_of_key(&m.key)),
+            version: m.version.clone(),
+            stamp: m.stamp,
+        })
+        .collect();
+    let friend_name = if c.name.trim().is_empty() {
+        "Friend".to_string()
+    } else {
+        c.name.trim().to_string()
+    };
+    Ok(pzmm_core::coop::compare_friend(&friend_name, &mine, &theirs))
+}
+
+pub fn profile_friend_guide(app: App, id: String, lang: String) -> R<String> {
+    let e = app.state();
+    let a = store()?;
+    let p = a.load(&id).map_err(err)?;
+    let j = game(e)?;
+    let vis = profile_mods(e, &id)?;
+    let resolved = entries_to_analyze(e, &p, &vis);
+    let mut uses_viewpoint = false;
+    let mut needs_zb = false;
+    let mut mods_out = Vec::new();
+    for x in resolved.iter().filter(|x| x.enabled) {
+        let ws = x.found.and_then(|m| match m.source {
+            mods::Source::Workshop { id } => Some(id),
+            _ => None,
+        });
+        if ws == Some(pzmm_core::viewpoint::VIEWPOINT_WORKSHOP_ID)
+            || x.id.to_ascii_lowercase().contains("viewpoint")
+        {
+            uses_viewpoint = true;
+            needs_zb = true;
+        }
+        if x.found
+            .is_some_and(|m| m.info.as_ref().is_some_and(|i| i.java.is_some()))
+        {
+            needs_zb = true;
+        }
+        let name = x
+            .found
+            .and_then(|m| m.info.as_ref())
+            .and_then(|i| i.name.clone())
+            .unwrap_or_else(|| x.id.clone());
+        mods_out.push(pzmm_core::coop::GuideMod {
+            name,
+            workshop_id: ws,
+        });
+    }
+    let ver = j.version.as_ref().map(|v| v.text());
+    Ok(pzmm_core::coop::friend_guide(
+        &p.name,
+        ver.as_deref(),
+        needs_zb,
+        uses_viewpoint,
+        &mods_out,
+        &lang,
+    ))
+}
+
 fn read_last_good(cache: &std::path::Path) -> Option<diagnosis::LastGood> {
     std::fs::read_to_string(cache.join(LAST_GOOD_FILE))
         .ok()
@@ -3439,8 +3698,14 @@ fn workshop_of_key(key: &str) -> Option<u64> {
     key.strip_prefix("ws:")?.split('/').next()?.parse().ok()
 }
 
-pub fn profile_share(id: String) -> R<String> {
+pub fn profile_share(app: App, id: String) -> R<String> {
+    let e = app.state();
     let p = store()?.load(&id).map_err(err)?;
+    let vis = profile_mods(e, &id).ok();
+    let workshop = game(e)
+        .ok()
+        .and_then(|j| j.library.as_ref().and_then(|b| steam::read_workshop_state(b, PZ_APP_ID).ok()));
+    let resolved = vis.as_ref().map(|v| entries_to_analyze(e, &p, v));
     let c = SharedProfile {
         format: SHARED_FORMAT.into(),
         version: 1,
@@ -3448,13 +3713,19 @@ pub fn profile_share(id: String) -> R<String> {
         mods: p
             .mods
             .iter()
-            .map(|m| SharedMod {
-                id: m.id.clone(),
-                key: m.key.clone(),
-                workshop_id: workshop_of_key(&m.key),
-                enabled: m.enabled,
-                pinned: m.pinned,
-                section: m.section.clone(),
+            .enumerate()
+            .map(|(idx, m)| {
+                let found = resolved.as_ref().and_then(|r| r.get(idx)).and_then(|x| x.found);
+                SharedMod {
+                    id: m.id.clone(),
+                    key: m.key.clone(),
+                    workshop_id: workshop_of_key(&m.key),
+                    enabled: m.enabled,
+                    pinned: m.pinned,
+                    section: m.section.clone(),
+                    version: found.and_then(|f| f.info.as_ref()).and_then(|i| i.version_mod.clone()),
+                    stamp: found.and_then(|f| mod_stamp(f, workshop.as_ref())),
+                }
             })
             .collect(),
         maps: p.maps.clone(),

@@ -1007,6 +1007,10 @@ pub struct SharedMod {
     pub pinned: bool,
     #[serde(default, rename = "seccion", skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<u64>,
 }
 
 fn default_true() -> bool {

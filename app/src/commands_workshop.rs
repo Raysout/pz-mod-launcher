@@ -148,6 +148,12 @@ pub fn workshop_lists_write(lists: pzmm_core::workshop_lists::WorkshopLists) -> 
     pzmm_core::workshop_lists::write(&f, &lists).map_err(err)
 }
 
+pub fn viewpoint_catalog_read() -> R<(String, pzmm_core::viewpoint::ViewpointCatalog)> {
+    let f = app_data(pzmm_core::viewpoint::FILE)?;
+    let cat = pzmm_core::viewpoint::load_or_create(&f).map_err(err)?;
+    Ok((f.display().to_string(), cat))
+}
+
 pub fn workshop_states(app: App, ids: Vec<u64>) -> R<Vec<steamworks::LocalState>> {
     with_steam(&app, |s| Ok(ids.iter().map(|id| s.state(*id)).collect()))
 }
