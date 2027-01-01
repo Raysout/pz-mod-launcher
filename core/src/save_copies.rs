@@ -12,6 +12,8 @@ use crate::{CoreResult, Error};
 
 const SEEN: &str = "vistas.json";
 pub const THUMB: &str = "thumb.png";
+pub const MULTIPLAYER: &str = "Multiplayer";
+const PLAYER_SUFFIX: &str = "_player";
 const HALF: &str = "pzmm-recuperando";
 const MARK: &str = "_copia_";
 
@@ -38,18 +40,200 @@ impl Place {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct HostFiles {
+    pub server_name: String,
+    pub player_dir: Option<PathBuf>,
+    pub db_files: Vec<PathBuf>,
+    pub server_files: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Save {
     pub place: Place,
     pub mode: String,
     pub name: String,
     pub dir: PathBuf,
     pub changed: u64,
+    pub server_name: Option<String>,
 }
 
 impl Save {
     pub fn key(&self) -> String {
         key(&self.place, &self.mode, &self.name)
     }
+
+    pub fn is_host(&self) -> bool {
+        self.server_name.is_some()
+    }
+}
+
+pub fn host_save_folder(server_name: &str) -> String {
+    server_name.replace(' ', "_")
+}
+
+fn ends_with_ignore_ascii_case(haystack: &str, suffix: &str) -> bool {
+    haystack.len() >= suffix.len()
+        && haystack[haystack.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+}
+
+fn strip_prefix_ignore_ascii_case<'a>(haystack: &'a str, prefix: &str) -> Option<&'a str> {
+    (haystack.len() >= prefix.len() && haystack[..prefix.len()].eq_ignore_ascii_case(prefix))
+        .then(|| &haystack[prefix.len()..])
+}
+
+/// Finds the matching local host server name in `<cache>/Server/<name>.ini` for
+/// a folder under `<cache>/Saves/Multiplayer/<save_folder>`.
+/// Returns `None` for remote server caches and `*_player` companion folders.
+pub fn find_host_server_name(cache: &Path, save_folder: &str) -> Option<String> {
+    if save_folder.is_empty() || ends_with_ignore_ascii_case(save_folder, PLAYER_SUFFIX) {
+        return None;
+    }
+    let server_dir = cache.join("Server");
+    let mut fallback: Option<String> = None;
+    for entry in fs::read_dir(&server_dir).into_iter().flatten().flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("ini"))
+        {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let mapped = host_save_folder(stem);
+        if mapped == save_folder {
+            return Some(stem.to_string());
+        }
+        if fallback.is_none() && mapped.eq_ignore_ascii_case(save_folder) {
+            fallback = Some(stem.to_string());
+        }
+    }
+    fallback
+}
+
+/// Collects companion host multiplayer files (`_player` folder, `db/<name>.db*`, `Server/<name>*`)
+/// for a verified local host world in `<cache>/Saves/Multiplayer/<save_folder>`.
+pub fn host_files(cache: &Path, save_folder: &str) -> Option<HostFiles> {
+    let server_name = find_host_server_name(cache, save_folder)?;
+    let player = cache
+        .join("Saves")
+        .join(MULTIPLAYER)
+        .join(format!("{save_folder}{PLAYER_SUFFIX}"));
+    let player_dir = player.is_dir().then_some(player);
+
+    let db_exact = format!("{server_name}.db");
+    let db_sidecar = format!("{server_name}.db-");
+    let mut db_files: Vec<PathBuf> = fs::read_dir(cache.join("db"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            n.eq_ignore_ascii_case(&db_exact)
+                || strip_prefix_ignore_ascii_case(&n, &db_sidecar).is_some()
+        })
+        .map(|e| e.path())
+        .collect();
+    db_files.sort();
+
+    let ini_exact = format!("{server_name}.ini");
+    let srv_prefix = format!("{server_name}_");
+    let mut server_files: Vec<PathBuf> = fs::read_dir(cache.join("Server"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            n.eq_ignore_ascii_case(&ini_exact)
+                || strip_prefix_ignore_ascii_case(&n, &srv_prefix).is_some()
+        })
+        .map(|e| e.path())
+        .collect();
+    server_files.sort();
+
+    Some(HostFiles {
+        server_name,
+        player_dir,
+        db_files,
+        server_files,
+    })
+}
+
+/// Reads the enabled mod IDs from `Server/<server_name>.ini` (`Mods=...`).
+pub fn host_mods(cache: &Path, server_name: &str) -> Option<Vec<String>> {
+    let text = fs::read_to_string(cache.join("Server").join(format!("{server_name}.ini"))).ok()?;
+    for line in text.lines() {
+        if let Some(rest) = line.trim().strip_prefix("Mods=") {
+            let mods: Vec<String> = rest
+                .split(';')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(crate::modinfo::normalize_id)
+                .collect();
+            return Some(mods);
+        }
+    }
+    None
+}
+
+fn cache_of(save: &Save) -> Option<&Path> {
+    save.dir.parent()?.parent()?.parent()
+}
+
+/// Locates the thumbnail image for a save (checking `<save>_player/thumb.png` for host worlds).
+pub fn thumb_path(save: &Save) -> Option<PathBuf> {
+    let direct = save.dir.join(THUMB);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if save.is_host() {
+        let player = save
+            .dir
+            .with_file_name(format!("{}{PLAYER_SUFFIX}", save.name))
+            .join(THUMB);
+        if player.is_file() {
+            return Some(player);
+        }
+    }
+    None
+}
+
+/// Computes total disk bytes for a save (including `_player`, `db/`, and `Server/` for host worlds).
+pub fn save_size(save: &Save) -> u64 {
+    let mut total = crate::trial::folder_size(&save.dir);
+    if save.is_host()
+        && let Some(cache) = cache_of(save)
+        && let Some(hf) = host_files(cache, &save.name)
+    {
+        if let Some(ref p) = hf.player_dir {
+            total = total.saturating_add(crate::trial::folder_size(p));
+        }
+        for f in hf.db_files.iter().chain(hf.server_files.iter()) {
+            if let Ok(m) = fs::metadata(f) {
+                total = total.saturating_add(m.len());
+            }
+        }
+    }
+    total
+}
+
+fn host_changed_at(dir: &Path, hf: &HostFiles) -> u64 {
+    let mut latest = changed_at(dir);
+    if let Some(ref p) = hf.player_dir {
+        latest = latest.max(changed_at(p));
+    }
+    for f in hf.db_files.iter().chain(hf.server_files.iter()) {
+        if let Ok(m) = fs::metadata(f) {
+            latest = latest.max(seconds(&m));
+        }
+    }
+    latest
 }
 
 pub fn split_key(key: &str) -> Option<(Place, String, String)> {
@@ -65,13 +249,30 @@ pub fn split_key(key: &str) -> Option<(Place, String, String)> {
 
 pub fn save_at(cache: &Path, place: Place, mode: &str, name: &str) -> Option<Save> {
     let dir = cache.join("Saves").join(mode).join(name);
-    dir.is_dir().then(|| Save {
-        place,
-        mode: mode.into(),
-        name: name.into(),
-        changed: changed_at(&dir),
-        dir,
-    })
+    if !dir.is_dir() {
+        return None;
+    }
+    if mode.eq_ignore_ascii_case(MULTIPLAYER) {
+        let hf = host_files(cache, name)?;
+        let changed = host_changed_at(&dir, &hf);
+        Some(Save {
+            place,
+            mode: mode.into(),
+            name: name.into(),
+            changed,
+            dir,
+            server_name: Some(hf.server_name),
+        })
+    } else {
+        Some(Save {
+            place,
+            mode: mode.into(),
+            name: name.into(),
+            changed: changed_at(&dir),
+            dir,
+            server_name: None,
+        })
+    }
 }
 
 fn key(place: &Place, mode: &str, name: &str) -> String {
@@ -106,18 +307,36 @@ fn folders(dir: &Path) -> Vec<(String, PathBuf)> {
 }
 
 pub fn saves(cache: &Path, place: Place) -> Vec<Save> {
-    let mut out: Vec<Save> = folders(&cache.join("Saves"))
-        .into_iter()
-        .filter(|(mode, _)| !mode.eq_ignore_ascii_case("Multiplayer"))
-        .flat_map(|(mode, dir)| folders(&dir).into_iter().map(move |s| (mode.clone(), s)))
-        .map(|(mode, (name, dir))| Save {
-            place: place.clone(),
-            mode,
-            name,
-            changed: changed_at(&dir),
-            dir,
-        })
-        .collect();
+    let mut out = Vec::new();
+    for (mode, dir) in folders(&cache.join("Saves")) {
+        if mode.eq_ignore_ascii_case(MULTIPLAYER) {
+            for (name, save_dir) in folders(&dir) {
+                let Some(hf) = host_files(cache, &name) else {
+                    continue;
+                };
+                let changed = host_changed_at(&save_dir, &hf);
+                out.push(Save {
+                    place: place.clone(),
+                    mode: mode.clone(),
+                    name,
+                    dir: save_dir,
+                    changed,
+                    server_name: Some(hf.server_name),
+                });
+            }
+        } else {
+            for (name, save_dir) in folders(&dir) {
+                out.push(Save {
+                    place: place.clone(),
+                    mode: mode.clone(),
+                    name,
+                    changed: changed_at(&save_dir),
+                    dir: save_dir,
+                    server_name: None,
+                });
+            }
+        }
+    }
     out.sort_by(|a, b| b.changed.cmp(&a.changed).then_with(|| a.name.cmp(&b.name)));
     out
 }
@@ -173,6 +392,10 @@ struct Data {
     mods: Option<Vec<CopyMod>>,
     #[serde(rename = "fijada", default)]
     pinned: bool,
+    #[serde(rename = "host_bundle", default)]
+    host_bundle: bool,
+    #[serde(rename = "servidor", default)]
+    server_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -188,6 +411,8 @@ pub struct CopyInfo {
     pub mods: Option<Vec<CopyMod>>,
     pub pinned: bool,
     pub damaged: bool,
+    pub host_bundle: bool,
+    pub server_name: Option<String>,
 }
 
 impl CopyInfo {
@@ -222,6 +447,8 @@ fn read_copy(root: &Path, id: String, place: Place, mode: &str, name: &str) -> C
             game: d.game,
             mods: d.mods,
             pinned: d.pinned,
+            host_bundle: d.host_bundle,
+            server_name: d.server_name,
         },
         None => CopyInfo {
             damaged: true,
@@ -235,6 +462,8 @@ fn read_copy(root: &Path, id: String, place: Place, mode: &str, name: &str) -> C
             game: None,
             mods: None,
             pinned: false,
+            host_bundle: false,
+            server_name: None,
         },
     }
 }
@@ -385,7 +614,14 @@ pub fn create(
         .find(|id| !file(root, id, "zip").exists() && !file(root, id, "json").exists())
         .expect("some number is free");
     let tmp = file(root, &id, "tmp");
-    let whole = write_zip(&save.dir, &tmp, on);
+    let host = save
+        .server_name
+        .as_deref()
+        .and_then(|_| cache_of(save).and_then(|c| host_files(c, &save.name)));
+    let whole = match &host {
+        Some(hf) => write_host_zip(&save.dir, hf, &tmp, on),
+        None => write_zip(&save.dir, &tmp, on),
+    };
     if !matches!(whole, Ok(true)) {
         let _ = fs::remove_file(&tmp);
         return whole.map(|_| None);
@@ -398,8 +634,12 @@ pub fn create(
         game,
         mods,
         pinned: false,
+        host_bundle: host.is_some(),
+        server_name: host.as_ref().map(|hf| hf.server_name.clone()),
     };
-    let _ = fs::copy(save.dir.join(THUMB), file(root, &id, "png"));
+    if let Some(thumb) = thumb_path(save) {
+        let _ = fs::copy(thumb, file(root, &id, "png"));
+    }
     let zip = file(root, &id, "zip");
     fs::rename(&tmp, &zip).map_err(Error::io(&zip))?;
     let json = serde_json::to_string_pretty(&data).expect("the data of a copy serializes");
@@ -407,59 +647,155 @@ pub fn create(
     find(root, &id).map(Some)
 }
 
-fn write_zip(dir: &Path, target: &Path, on: &mut dyn FnMut(u64) -> bool) -> CoreResult<bool> {
-    let bad = zip_error(target);
-    let out = fs::File::create(long(target)).map_err(Error::io(target))?;
-    let mut z = zip::ZipWriter::new(io::BufWriter::new(out));
-    let options = zip::write::SimpleFileOptions::default().compression_level(Some(1));
-    let (mut done, mut entries) = (0, 0);
-    let dir = long(dir);
-    for e in walkdir::WalkDir::new(&dir).min_depth(1).sort_by_file_name() {
-        let e = e.map_err(walk_error)?;
-        let rel = e
-            .path()
-            .strip_prefix(&dir)
-            .expect("inside the walked folder");
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        if e.file_type().is_dir() {
-            z.add_directory(rel, options).map_err(&bad)?;
-        } else if e.file_type().is_file() {
-            let mut f = fs::File::open(e.path()).map_err(Error::io(e.path()))?;
-            let size = f.metadata().map_err(Error::io(e.path()))?.len();
-            z.start_file(rel, options.large_file(size >= u64::from(u32::MAX)))
-                .map_err(&bad)?;
-            done += io::copy(&mut f, &mut z).map_err(Error::io(e.path()))?;
-            drop(f);
-            if !on(done) {
+struct ZipPack<'a> {
+    z: zip::ZipWriter<io::BufWriter<fs::File>>,
+    options: zip::write::SimpleFileOptions,
+    target: &'a Path,
+    done: u64,
+    entries: usize,
+}
+
+impl<'a> ZipPack<'a> {
+    fn create(target: &'a Path) -> CoreResult<Self> {
+        let out = fs::File::create(long(target)).map_err(Error::io(target))?;
+        Ok(Self {
+            z: zip::ZipWriter::new(io::BufWriter::new(out)),
+            options: zip::write::SimpleFileOptions::default().compression_level(Some(1)),
+            target,
+            done: 0,
+            entries: 0,
+        })
+    }
+
+    fn add_dir(
+        &mut self,
+        dir: &Path,
+        prefix: &str,
+        on: &mut dyn FnMut(u64) -> bool,
+    ) -> CoreResult<bool> {
+        let bad = zip_error(self.target);
+        let dir = long(dir);
+        for e in walkdir::WalkDir::new(&dir).min_depth(1).sort_by_file_name() {
+            let e = e.map_err(walk_error)?;
+            let rel = e
+                .path()
+                .strip_prefix(&dir)
+                .expect("inside the walked folder");
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            let entry_name = if prefix.is_empty() {
+                rel
+            } else {
+                format!("{prefix}/{rel}")
+            };
+            if e.file_type().is_dir() {
+                self.z.add_directory(entry_name, self.options).map_err(&bad)?;
+            } else if e.file_type().is_file() {
+                let mut f = fs::File::open(e.path()).map_err(Error::io(e.path()))?;
+                let size = f.metadata().map_err(Error::io(e.path()))?.len();
+                self.z
+                    .start_file(
+                        entry_name,
+                        self.options.large_file(size >= u64::from(u32::MAX)),
+                    )
+                    .map_err(&bad)?;
+                self.done += io::copy(&mut f, &mut self.z).map_err(Error::io(e.path()))?;
+                drop(f);
+                if !on(self.done) {
+                    return Ok(false);
+                }
+            } else {
+                continue;
+            }
+            self.entries += 1;
+        }
+        Ok(true)
+    }
+
+    fn add_file(
+        &mut self,
+        path: &Path,
+        prefix: &str,
+        on: &mut dyn FnMut(u64) -> bool,
+    ) -> CoreResult<bool> {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            return Ok(true);
+        };
+        let bad = zip_error(self.target);
+        let mut f = fs::File::open(long(path)).map_err(Error::io(path))?;
+        let size = f.metadata().map_err(Error::io(path))?.len();
+        self.z
+            .start_file(
+                format!("{prefix}/{name}"),
+                self.options.large_file(size >= u64::from(u32::MAX)),
+            )
+            .map_err(&bad)?;
+        self.done += io::copy(&mut f, &mut self.z).map_err(Error::io(path))?;
+        drop(f);
+        self.entries += 1;
+        Ok(on(self.done))
+    }
+
+    fn finish_and_verify(self, on: &mut dyn FnMut(u64) -> bool) -> CoreResult<bool> {
+        let bad = zip_error(self.target);
+        let out = self.z.finish().map_err(&bad)?;
+        let out = out.into_inner().map_err(|e| Error::Io {
+            path: self.target.to_path_buf(),
+            source: e.into_error(),
+        })?;
+        out.sync_all().map_err(Error::io(self.target))?;
+        drop(out);
+
+        let mut back = open_zip(self.target)?;
+        if back.len() != self.entries {
+            return Err(Error::Backup(
+                "la copia de la partida quedó incompleta".into(),
+            ));
+        }
+        for k in 0..back.len() {
+            let mut f = back.by_index(k).map_err(&bad)?;
+            io::copy(&mut f, &mut io::sink()).map_err(Error::io(self.target))?;
+            if !on(self.done) {
                 return Ok(false);
             }
-        } else {
-            continue;
         }
-        entries += 1;
+        Ok(true)
     }
-    let out = z.finish().map_err(&bad)?;
-    let out = out.into_inner().map_err(|e| Error::Io {
-        path: target.to_path_buf(),
-        source: e.into_error(),
-    })?;
-    out.sync_all().map_err(Error::io(target))?;
-    drop(out);
+}
 
-    let mut back = open_zip(target)?;
-    if back.len() != entries {
-        return Err(Error::Backup(
-            "la copia de la partida quedó incompleta".into(),
-        ));
+fn write_host_zip(
+    world_dir: &Path,
+    hf: &HostFiles,
+    target: &Path,
+    on: &mut dyn FnMut(u64) -> bool,
+) -> CoreResult<bool> {
+    let mut pack = ZipPack::create(target)?;
+    if !pack.add_dir(world_dir, "world", on)? {
+        return Ok(false);
     }
-    for k in 0..back.len() {
-        let mut f = back.by_index(k).map_err(&bad)?;
-        io::copy(&mut f, &mut io::sink()).map_err(Error::io(target))?;
-        if !on(done) {
+    if let Some(ref player_dir) = hf.player_dir
+        && !pack.add_dir(player_dir, "player", on)?
+    {
+        return Ok(false);
+    }
+    for db_file in &hf.db_files {
+        if !pack.add_file(db_file, "db", on)? {
             return Ok(false);
         }
     }
-    Ok(true)
+    for srv_file in &hf.server_files {
+        if !pack.add_file(srv_file, "server", on)? {
+            return Ok(false);
+        }
+    }
+    pack.finish_and_verify(on)
+}
+
+fn write_zip(dir: &Path, target: &Path, on: &mut dyn FnMut(u64) -> bool) -> CoreResult<bool> {
+    let mut pack = ZipPack::create(target)?;
+    if !pack.add_dir(dir, "", on)? {
+        return Ok(false);
+    }
+    pack.finish_and_verify(on)
 }
 
 fn open_zip(path: &Path) -> CoreResult<zip::ZipArchive<io::BufReader<fs::File>>> {
@@ -503,6 +839,9 @@ pub fn restore(
         if !whole {
             return Ok(None);
         }
+        if copy.host_bundle {
+            return restore_host(&copy, &tmp, cache, label);
+        }
         let mode = cache.join("Saves").join(&copy.mode);
         fs::create_dir_all(&mode).map_err(Error::io(&mode))?;
         let base = format!("{}{MARK}{label}", original_name(&copy.name));
@@ -520,6 +859,114 @@ pub fn restore(
         let _ = fs::remove_dir_all(long(&tmp));
     }
     moved
+}
+
+fn rename_server_prefix(file_name: &str, old_server: &str, new_server: &str) -> String {
+    match strip_prefix_ignore_ascii_case(file_name, old_server) {
+        Some(rest) => format!("{new_server}{rest}"),
+        None => format!("{new_server}_{file_name}"),
+    }
+}
+
+fn host_target_free(cache: &Path, new_server: &str) -> bool {
+    let save_folder = host_save_folder(new_server);
+    let mp = cache.join("Saves").join(MULTIPLAYER);
+    !mp.join(&save_folder).exists()
+        && !mp.join(format!("{save_folder}{PLAYER_SUFFIX}")).exists()
+        && !cache.join("db").join(format!("{new_server}.db")).exists()
+        && !cache
+            .join("Server")
+            .join(format!("{new_server}.ini"))
+            .exists()
+}
+
+fn restore_host(
+    copy: &CopyInfo,
+    tmp: &Path,
+    cache: &Path,
+    label: &str,
+) -> CoreResult<Option<PathBuf>> {
+    let world_src = tmp.join("world");
+    if !world_src.is_dir() {
+        return Err(Error::Backup("la copia de la partida está dañada".into()));
+    }
+    let old_server = copy.server_name.as_deref().unwrap_or(&copy.name);
+    let base_server = format!("{}{MARK}{label}", original_name(old_server));
+    let new_server = (1..)
+        .map(|n| match n {
+            1 => base_server.clone(),
+            n => format!("{base_server}_{n}"),
+        })
+        .find(|cand| host_target_free(cache, cand))
+        .expect("some host copy name is free");
+    let new_save_folder = host_save_folder(&new_server);
+
+    let mp_dir = cache.join("Saves").join(MULTIPLAYER);
+    let db_dir = cache.join("db");
+    let srv_dir = cache.join("Server");
+    fs::create_dir_all(&mp_dir).map_err(Error::io(&mp_dir))?;
+    fs::create_dir_all(&db_dir).map_err(Error::io(&db_dir))?;
+    fs::create_dir_all(&srv_dir).map_err(Error::io(&srv_dir))?;
+
+    let mut created_dirs: Vec<PathBuf> = Vec::new();
+    let mut created_files: Vec<PathBuf> = Vec::new();
+    let rollback = |dirs: &[PathBuf], files: &[PathBuf]| {
+        for f in files {
+            let _ = fs::remove_file(long(f));
+        }
+        for d in dirs {
+            let _ = fs::remove_dir_all(long(d));
+        }
+    };
+
+    let world_dst = mp_dir.join(&new_save_folder);
+    if let Err(e) = fs::rename(long(&world_src), long(&world_dst)).map_err(Error::io(&world_dst)) {
+        rollback(&created_dirs, &created_files);
+        return Err(e);
+    }
+    created_dirs.push(world_dst.clone());
+
+    let player_src = tmp.join("player");
+    if player_src.is_dir() {
+        let player_dst = mp_dir.join(format!("{new_save_folder}{PLAYER_SUFFIX}"));
+        if let Err(e) =
+            fs::rename(long(&player_src), long(&player_dst)).map_err(Error::io(&player_dst))
+        {
+            rollback(&created_dirs, &created_files);
+            return Err(e);
+        }
+        created_dirs.push(player_dst);
+    }
+
+    for (sub, dst_dir) in [("db", &db_dir), ("server", &srv_dir)] {
+        let src_dir = tmp.join(sub);
+        if !src_dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(&src_dir).into_iter().flatten().flatten() {
+            if !entry.file_type().is_ok_and(|t| t.is_file()) {
+                continue;
+            }
+            let file_name = entry.file_name().to_string_lossy().to_string();
+            let renamed = rename_server_prefix(&file_name, old_server, &new_server);
+            let dst = dst_dir.join(&renamed);
+            if dst.exists() {
+                rollback(&created_dirs, &created_files);
+                return Err(Error::Backup(format!(
+                    "el archivo de destino ya existe: {}",
+                    dst.display()
+                )));
+            }
+            if let Err(e) = fs::rename(long(&entry.path()), long(&dst)).map_err(Error::io(&dst)) {
+                rollback(&created_dirs, &created_files);
+                return Err(e);
+            }
+            created_files.push(dst);
+        }
+    }
+
+    let _ = fs::remove_dir_all(long(tmp));
+    Ok(Some(world_dst))
 }
 
 fn extract(zip: &Path, to: &Path, on: &mut dyn FnMut(u64) -> bool) -> CoreResult<bool> {
@@ -673,5 +1120,184 @@ mod tests {
         ];
         assert_eq!(latest_backup_for("coop", entries), None);
         assert_eq!(latest_backup_for("coop", []), None);
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "pzmm_save_copies_{tag}_{}_{}",
+            std::process::id(),
+            now()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn discovers_only_local_host_worlds_and_ignores_remote_cache_and_player_dirs() {
+        let cache = temp_dir("discover");
+        // Singleplayer save
+        fs::create_dir_all(cache.join("Saves/Apocalypse/SoloRun")).unwrap();
+        fs::write(cache.join("Saves/Apocalypse/SoloRun/map_t.bin"), b"sp").unwrap();
+
+        // Host world with spaces in server name
+        fs::create_dir_all(cache.join("Saves/Multiplayer/My_Coop_World")).unwrap();
+        fs::write(
+            cache.join("Saves/Multiplayer/My_Coop_World/players.db"),
+            b"players",
+        )
+        .unwrap();
+        fs::create_dir_all(cache.join("Saves/Multiplayer/My_Coop_World_player")).unwrap();
+        fs::write(
+            cache.join("Saves/Multiplayer/My_Coop_World_player/thumb.png"),
+            b"png",
+        )
+        .unwrap();
+        fs::create_dir_all(cache.join("db")).unwrap();
+        fs::write(cache.join("db/My Coop World.db"), b"sqlite").unwrap();
+        fs::create_dir_all(cache.join("Server")).unwrap();
+        fs::write(
+            cache.join("Server/My Coop World.ini"),
+            "DefaultPort=16261\nMods=ModA;\\ModB;\n",
+        )
+        .unwrap();
+        fs::write(
+            cache.join("Server/My Coop World_SandboxVars.lua"),
+            "SandboxVars = {}",
+        )
+        .unwrap();
+
+        // Remote server cache (no matching Server/*.ini)
+        fs::create_dir_all(cache.join("Saves/Multiplayer/10.122.108.89_16261_deadbeef")).unwrap();
+        fs::write(
+            cache.join("Saves/Multiplayer/10.122.108.89_16261_deadbeef/serverid.dat"),
+            b"1234",
+        )
+        .unwrap();
+
+        let found = saves(&cache, Place::Game);
+        let keys: Vec<String> = found.iter().map(Save::key).collect();
+        assert!(keys.contains(&"juego/Apocalypse/SoloRun".to_string()));
+        assert!(keys.contains(&"juego/Multiplayer/My_Coop_World".to_string()));
+        assert_eq!(found.len(), 2);
+
+        let host = found
+            .iter()
+            .find(|s| s.name == "My_Coop_World")
+            .expect("host world found");
+        assert_eq!(host.server_name.as_deref(), Some("My Coop World"));
+        assert_eq!(
+            host_mods(&cache, "My Coop World"),
+            Some(vec!["ModA".to_string(), "ModB".to_string()])
+        );
+        assert_eq!(
+            thumb_path(host),
+            Some(cache.join("Saves/Multiplayer/My_Coop_World_player/thumb.png"))
+        );
+
+        let _ = fs::remove_dir_all(&cache);
+    }
+
+    #[test]
+    fn host_world_backup_and_restore_creates_new_world_db_and_server_files() {
+        let base = temp_dir("host_roundtrip");
+        let cache = base.join("Zomboid");
+        let backups = base.join("copias");
+        fs::create_dir_all(cache.join("Saves/Multiplayer/My_Coop_World/map")).unwrap();
+        fs::write(
+            cache.join("Saves/Multiplayer/My_Coop_World/players.db"),
+            b"hero-characters",
+        )
+        .unwrap();
+        fs::write(
+            cache.join("Saves/Multiplayer/My_Coop_World/map/chunk.bin"),
+            b"world-data",
+        )
+        .unwrap();
+        fs::create_dir_all(cache.join("Saves/Multiplayer/My_Coop_World_player")).unwrap();
+        fs::write(
+            cache.join("Saves/Multiplayer/My_Coop_World_player/map_symbols.bin"),
+            b"symbols",
+        )
+        .unwrap();
+        fs::write(
+            cache.join("Saves/Multiplayer/My_Coop_World_player/thumb.png"),
+            b"thumb-bytes",
+        )
+        .unwrap();
+        fs::create_dir_all(cache.join("db")).unwrap();
+        fs::write(cache.join("db/My Coop World.db"), b"server-sqlite").unwrap();
+        fs::create_dir_all(cache.join("Server")).unwrap();
+        fs::write(
+            cache.join("Server/My Coop World.ini"),
+            "PublicName=Coop\nMods=Viewpoint;\n",
+        )
+        .unwrap();
+        fs::write(
+            cache.join("Server/My Coop World_SandboxVars.lua"),
+            "SandboxVars = { Zombies = 2 }",
+        )
+        .unwrap();
+
+        let save = save_at(&cache, Place::Game, MULTIPLAYER, "My_Coop_World")
+            .expect("host save located");
+        let copy = create(&backups, &save, Some("42.23.0".into()), None, &mut |_| true)
+            .unwrap()
+            .expect("copy created");
+        assert!(copy.host_bundle);
+        assert_eq!(copy.server_name.as_deref(), Some("My Coop World"));
+        assert_eq!(thumb(&backups, &copy.id).as_deref(), Some(&b"thumb-bytes"[..]));
+
+        // First restore under a new name
+        let restored = restore(&backups, &copy.id, &cache, "2026-10-02", &mut |_| true)
+            .unwrap()
+            .expect("restored path");
+        assert_eq!(
+            restored,
+            cache.join("Saves/Multiplayer/My_Coop_World_copia_2026-10-02")
+        );
+        assert_eq!(
+            fs::read(restored.join("players.db")).unwrap(),
+            b"hero-characters"
+        );
+        assert_eq!(
+            fs::read(
+                cache.join("Saves/Multiplayer/My_Coop_World_copia_2026-10-02_player/map_symbols.bin")
+            )
+            .unwrap(),
+            b"symbols"
+        );
+        assert_eq!(
+            fs::read(cache.join("db/My Coop World_copia_2026-10-02.db")).unwrap(),
+            b"server-sqlite"
+        );
+        assert_eq!(
+            fs::read_to_string(cache.join("Server/My Coop World_copia_2026-10-02.ini")).unwrap(),
+            "PublicName=Coop\nMods=Viewpoint;\n"
+        );
+        assert_eq!(
+            fs::read_to_string(
+                cache.join("Server/My Coop World_copia_2026-10-02_SandboxVars.lua")
+            )
+            .unwrap(),
+            "SandboxVars = { Zombies = 2 }"
+        );
+        // Originals remain intact
+        assert!(cache.join("Saves/Multiplayer/My_Coop_World/players.db").is_file());
+        assert!(cache.join("db/My Coop World.db").is_file());
+        assert!(cache.join("Server/My Coop World.ini").is_file());
+
+        // Second restore with same label uses _2 and never overwrites first restore
+        let second = restore(&backups, &copy.id, &cache, "2026-10-02", &mut |_| true)
+            .unwrap()
+            .expect("second restored path");
+        assert_eq!(
+            second,
+            cache.join("Saves/Multiplayer/My_Coop_World_copia_2026-10-02_2")
+        );
+        assert!(cache.join("db/My Coop World_copia_2026-10-02_2.db").is_file());
+        assert!(cache.join("Server/My Coop World_copia_2026-10-02_2.ini").is_file());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

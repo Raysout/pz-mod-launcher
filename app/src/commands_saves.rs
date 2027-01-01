@@ -264,7 +264,7 @@ fn copy(app: &App, save: &Save) -> R<bool> {
         return Err(GAME_OPEN.into());
     }
     let root = root()?;
-    let total = pzmm_core::trial::folder_size(&save.dir);
+    let total = save_copies::save_size(save);
     if !enough_space(&root, total) {
         return Err("no hay sitio en el disco para copiar la partida".into());
     }
@@ -281,12 +281,25 @@ fn copy(app: &App, save: &Save) -> R<bool> {
 }
 
 fn copy_now(app: &App, e: &AppState, root: &std::path::Path, save: &Save, total: u64) -> R<bool> {
-    let list = pzmm_core::mod_list::ModList::read_file(&save.dir.join("mods.txt")).ok();
-    let mods = list.map(|l| {
+    let mod_ids = if let Some(server_name) = save.server_name.as_deref() {
+        save.dir
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .and_then(|cache| save_copies::host_mods(cache, server_name))
+    } else {
+        pzmm_core::mod_list::ModList::read_file(&save.dir.join("mods.txt"))
+            .ok()
+            .map(|l| {
+                l.mods
+                    .iter()
+                    .map(|m| pzmm_core::modinfo::normalize_id(m))
+                    .collect()
+            })
+    };
+    let mods = mod_ids.map(|ids| {
         let now = installed(e, &save.place).unwrap_or_default();
-        l.mods
-            .iter()
-            .map(|m| pzmm_core::modinfo::normalize_id(m))
+        ids.into_iter()
             .map(|id| CopyMod {
                 stamp: now.get(&id).copied(),
                 id,
@@ -341,6 +354,8 @@ pub struct SaveView {
     pub name: String,
     pub changed: Option<u64>,
     pub copies: Vec<CopyView>,
+    #[serde(default)]
+    pub host: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -382,6 +397,7 @@ fn view(folders: Vec<Folder>, copies: Vec<CopyInfo>) -> Vec<PlaceView> {
                 .into_iter()
                 .map(|s| SaveView {
                     copies: shown(by_save.remove(&s.key()).unwrap_or_default()),
+                    host: s.is_host(),
                     key: s.key(),
                     mode: s.mode,
                     name: s.name,
@@ -410,12 +426,14 @@ fn view(folders: Vec<Folder>, copies: Vec<CopyInfo>) -> Vec<PlaceView> {
             });
             out.len() - 1
         });
+        let host = copies.iter().any(|c| c.host_bundle);
         out[k].saves.push(SaveView {
             key,
             mode,
             name,
             changed: None,
             copies: shown(copies),
+            host,
         });
     }
     out
@@ -454,6 +472,8 @@ pub struct RestoreInfo {
     pub enough_space: bool,
     pub updated: Vec<String>,
     pub missing: Vec<String>,
+    #[serde(default)]
+    pub host: bool,
 }
 
 fn target_of(e: &AppState, copy: &CopyInfo, target: Option<&str>) -> R<Option<Folder>> {
@@ -483,6 +503,7 @@ pub fn save_copy_check(app: App, id: String, target: Option<String>) -> R<Restor
         }),
         updated: mods.updated,
         missing: mods.missing,
+        host: copy.host_bundle,
     })
 }
 
@@ -535,8 +556,8 @@ fn picture(bytes: Vec<u8>) -> String {
 
 pub fn save_thumb(app: App, key: String) -> R<Option<String>> {
     if let Ok(s) = save_of(app.state(), &key) {
-        return Ok(std::fs::read(s.dir.join(save_copies::THUMB))
-            .ok()
+        return Ok(save_copies::thumb_path(&s)
+            .and_then(|p| std::fs::read(p).ok())
             .map(picture));
     }
     let root = root()?;
