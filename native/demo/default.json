@@ -27266,5 +27266,61 @@
       ],
       "reordered": true
     }
+  },
+  "workshop_lists_read {}": {
+    "ok": {
+      "favorites": [
+        {
+          "id": 3619862853,
+          "title": "ZombieBuddy",
+          "author": "Zed",
+          "preview_view": "",
+          "collection": false,
+          "tags": [
+            "Build 42",
+            "Framework"
+          ],
+          "children": [],
+          "added_at": 1798110000
+        },
+        {
+          "id": 3789229484,
+          "title": "ZBetter Mod List",
+          "author": "Zed",
+          "preview_view": "",
+          "collection": false,
+          "tags": [
+            "Build 42",
+            "Interface"
+          ],
+          "children": [
+            3619862853
+          ],
+          "added_at": 1798105000
+        }
+      ],
+      "collections": [
+        {
+          "id": "col-demo-1",
+          "name": "Кооп B42",
+          "items": [
+            {
+              "id": 3619862853,
+              "title": "ZombieBuddy",
+              "author": "Zed",
+              "preview_view": "",
+              "collection": false,
+              "tags": [
+                "Build 42",
+                "Framework"
+              ],
+              "children": [],
+              "added_at": 1798110000
+            }
+          ],
+          "created_at": 1798100000
+        }
+      ]
+    }
   }
 }
