@@ -2232,6 +2232,21 @@ fn follow(app: &App, console: PathBuf, requested: usize, meter: Metered) {
             state.diagnosis = diagnose(app, &id, &cache, &ended)
                 .map_err(|e| logging::error(&format!("diagnosis: {e}")))
                 .ok();
+            if state
+                .diagnosis
+                .as_ref()
+                .is_some_and(|d| d.end == diagnosis::EndKind::Normal)
+                && let Ok(a) = store()
+            {
+                let dir = a.folder(&id);
+                if !dir.join(WITHOUT_FILE).exists()
+                    && !dir.join(BISECT_FILE).exists()
+                    && let Ok(snap) = build_session_snapshot(e, &id)
+                    && let Err(err) = pzmm_core::snapshot::write(&dir, &snap)
+                {
+                    logging::error(&format!("snapshot: {err}"));
+                }
+            }
         }
         let trial = measure.as_ref().and_then(|(_, _, without)| without.clone());
         let since = unix_now().saturating_sub(state.seconds);
@@ -2647,6 +2662,62 @@ fn mod_stamps(
             Some((pzmm_core::modinfo::normalize_id(&x.id), t))
         })
         .collect()
+}
+
+fn build_session_snapshot(
+    e: &AppState,
+    id: &str,
+) -> R<pzmm_core::snapshot::SessionSnapshot> {
+    let a = store()?;
+    let p = a.load(id).map_err(err)?;
+    let j = game(e)?;
+    let mods_list = profile_mods(e, id)?;
+    let workshop = j
+        .library
+        .as_ref()
+        .and_then(|b| steam::read_workshop_state(b, PZ_APP_ID).ok());
+    let resolved = entries_to_analyze(e, &p, &mods_list);
+    let mods = resolved
+        .iter()
+        .filter(|x| x.enabled)
+        .map(|x| {
+            let norm = pzmm_core::modinfo::normalize_id(&x.id);
+            let name = x
+                .found
+                .and_then(|m| m.info.as_ref())
+                .and_then(|i| i.name.clone())
+                .unwrap_or_else(|| x.id.clone());
+            let version = x
+                .found
+                .and_then(|m| m.info.as_ref())
+                .and_then(|i| i.version_mod.clone());
+            let stamp = x.found.and_then(|m| mod_stamp(m, workshop.as_ref()));
+            pzmm_core::snapshot::SnapshotMod {
+                id: norm,
+                name,
+                version,
+                stamp,
+            }
+        })
+        .collect();
+    Ok(pzmm_core::snapshot::SessionSnapshot {
+        recorded_at: unix_now(),
+        game_version: j.version.as_ref().map(|v| v.text()),
+        mods,
+    })
+}
+
+pub fn profile_changes(
+    app: App,
+    id: String,
+) -> R<Option<pzmm_core::snapshot::SessionDiff>> {
+    let a = store()?;
+    let Some(before) = pzmm_core::snapshot::read(&a.folder(&id)) else {
+        return Ok(None);
+    };
+    let now = build_session_snapshot(app.state(), &id)?;
+    let d = pzmm_core::snapshot::diff(&before, &now);
+    Ok((!d.is_empty()).then_some(d))
 }
 
 fn read_last_good(cache: &std::path::Path) -> Option<diagnosis::LastGood> {
