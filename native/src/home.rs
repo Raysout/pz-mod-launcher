@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use pzmm_app::{Count, FeaturedItem, ProfileSummary, Unreadable};
+use pzmm_app::{Count, FeaturedItem, PlaceView, ProfileSummary, Unreadable};
+use pzmm_core::save_copies::{Place, latest_backup_for};
 use slint::{ComponentHandle, Model};
 
 use crate::order::list;
@@ -17,6 +18,7 @@ use crate::{
 #[derive(Default)]
 struct Desk {
     counts: HashMap<String, Count>,
+    copies: Vec<(Place, u64, bool)>,
     picked: Option<String>,
     waiting: Vec<String>,
     counting: bool,
@@ -56,6 +58,21 @@ pub fn follow(s: &Rc<State>) {
     }
 }
 
+fn flatten_copies(places: &[PlaceView]) -> Vec<(Place, u64, bool)> {
+    let mut out = Vec::new();
+    for place_view in places {
+        let Some(place) = Place::of(&place_view.place) else {
+            continue;
+        };
+        for save in &place_view.saves {
+            for copy in &save.copies {
+                out.push((place.clone(), copy.made, copy.damaged));
+            }
+        }
+    }
+    out
+}
+
 fn refresh(s: &Rc<State>) {
     job(
         |x| x.library_count(),
@@ -63,6 +80,16 @@ fn refresh(s: &Rc<State>) {
             if let Ok(n) = n {
                 s.ui.global::<Home>()
                     .set_mods(s.count("home.n_installed", n).into());
+            }
+        },
+    );
+    job(
+        |x| x.save_copies(),
+        |s, r| {
+            if let Ok(places) = r {
+                let entries = flatten_copies(&places);
+                DESK.with_borrow_mut(|d| d.copies = entries);
+                tabs(s);
             }
         },
     );
@@ -109,6 +136,7 @@ fn count_next(s: &Rc<State>) {
 fn tabs(s: &State) {
     let ui = s.ui.global::<Home>();
     let l = s.language();
+    let now = s.source.now();
     let all = recent(s);
     DESK.with_borrow_mut(|d| {
         if let Some(v) = &s.open.borrow().view {
@@ -118,46 +146,68 @@ fn tabs(s: &State) {
             .iter()
             .position(|p| Some(&p.id) == d.picked.as_ref())
             .unwrap_or(0);
-        let rows = all.iter().map(|p| {
-            let c = d.counts.get(&p.id);
-            let (kind, text, link) = match c {
-                None => (0, String::new(), String::new()),
-                Some(c) if c.blocks > 0 => (
-                    1,
-                    s.count("home.n_blockers", c.blocks),
-                    s.count("home.not_will_load", c.blocks),
-                ),
-                Some(c) if c.warning > 0 => {
-                    (2, s.count("home.n_warnings", c.warning), String::new())
+        let mut built: Vec<HomeTab> = all
+            .iter()
+            .map(|p| {
+                let c = d.counts.get(&p.id);
+                let (kind, text, link) = match c {
+                    None => (0, String::new(), String::new()),
+                    Some(c) if c.blocks > 0 => (
+                        1,
+                        s.count("home.n_blockers", c.blocks),
+                        s.count("home.not_will_load", c.blocks),
+                    ),
+                    Some(c) if c.warning > 0 => {
+                        (2, s.count("home.n_warnings", c.warning), String::new())
+                    }
+                    Some(_) => (3, s.t("home.without_conflicts"), String::new()),
+                };
+                let latest = latest_backup_for(&p.id, d.copies.iter().cloned());
+                let (backup, has_backup) = match latest {
+                    Some(b) => (
+                        s.fill(
+                            "home.backup_date",
+                            &[("c", &when::ago(Some(b.made as i64), now, &l))],
+                        ),
+                        true,
+                    ),
+                    None => (s.t("home.backup_none"), false),
+                };
+                HomeTab {
+                    id: p.id.as_str().into(),
+                    name: p.name.as_str().into(),
+                    line: s
+                        .fill(
+                            "home.enabled_of",
+                            &[("a", &p.active.to_string()), ("n", &p.total.to_string())],
+                        )
+                        .into(),
+                    used: s
+                        .fill(
+                            "home.used",
+                            &[("c", &when::ago(p.last_use.map(|t| t as i64), now, &l))],
+                        )
+                        .into(),
+                    play: s.fill("home.play_with", &[("p", &p.name)]).into(),
+                    kind,
+                    state: text.into(),
+                    link: link.into(),
+                    backup: backup.into(),
+                    has_backup,
+                    backup_tip: s.t("home.backup_tip").into(),
                 }
-                Some(_) => (3, s.t("home.without_conflicts"), String::new()),
-            };
-            HomeTab {
-                id: p.id.as_str().into(),
-                name: p.name.as_str().into(),
-                line: s
-                    .fill(
-                        "home.enabled_of",
-                        &[("a", &p.active.to_string()), ("n", &p.total.to_string())],
-                    )
-                    .into(),
-                used: s
-                    .fill(
-                        "home.used",
-                        &[(
-                            "c",
-                            &when::ago(p.last_use.map(|t| t as i64), s.source.now(), &l),
-                        )],
-                    )
-                    .into(),
-                play: s.fill("home.play_with", &[("p", &p.name)]).into(),
-                kind,
-                state: text.into(),
-                link: link.into(),
-            }
-        });
-        ui.set_tabs(list(rows.collect()));
-        ui.set_on(on as i32);
+            })
+            .collect();
+        if built.is_empty() {
+            ui.set_has_active(false);
+            ui.set_active(HomeTab::default());
+            ui.set_others(list(Vec::new()));
+        } else {
+            let active = built.remove(on.min(built.len() - 1));
+            ui.set_has_active(true);
+            ui.set_active(active);
+            ui.set_others(list(built));
+        }
     });
 }
 
@@ -166,7 +216,6 @@ pub fn show(s: &Rc<State>) {
     let l = s.language();
     if let Some(e) = &*s.environment.borrow() {
         ui.set_game(e.game.version.as_str().into());
-        ui.set_zb(e.zb.in_game.as_deref().unwrap_or_default().into());
         let from = channel_of(
             e.zb.in_game.as_deref(),
             &e.zb.workshop,
@@ -178,11 +227,23 @@ pub fn show(s: &Rc<State>) {
             &e.zb.workshop,
             None,
         );
-        ui.set_zb_new(
-            new.map(|v| s.fill("home.zb_available", &[("v", &v)]))
-                .unwrap_or_default()
-                .into(),
-        );
+        match (e.zb.in_game.as_deref(), new) {
+            (Some(_), Some(ver)) => {
+                ui.set_zb_kind(1);
+                ui.set_zb_label(s.fill("home.zb_update", &[("v", &ver)]).into());
+                ui.set_zb_tip(s.fill("home.zb_available", &[("v", &ver)]).into());
+            }
+            (Some(ver), None) => {
+                ui.set_zb_kind(0);
+                ui.set_zb_label(s.fill("home.zb_ready", &[("v", ver)]).into());
+                ui.set_zb_tip("".into());
+            }
+            (None, _) => {
+                ui.set_zb_kind(2);
+                ui.set_zb_label(s.t("home.zb_no").into());
+                ui.set_zb_tip("".into());
+            }
+        }
         ui.set_known(true);
     }
     ui.set_loaded(s.loaded.get());
@@ -227,7 +288,6 @@ pub fn show(s: &Rc<State>) {
             ui.set_read("".into());
             ui.set_lead(list(Vec::new()));
             ui.set_collections(list(Vec::new()));
-            ui.set_more(list(Vec::new()));
             return;
         };
         ui.set_read(
@@ -242,8 +302,8 @@ pub fn show(s: &Rc<State>) {
             .into(),
         );
         ui.set_shelf(if f.mods.is_empty() { 4 } else { 3 });
-        let (lead, more) = f.mods.split_at(f.mods.len().min(5));
-        for (items, from) in [(lead, Some(1)), (more, Some(6)), (&f.collections[..], None)] {
+        let mods = &f.mods[..f.mods.len().min(10)];
+        for (items, from) in [(mods, Some(1)), (&f.collections[..], None)] {
             let rows = list(
                 items
                     .iter()
@@ -253,8 +313,7 @@ pub fn show(s: &Rc<State>) {
             );
             pictures(&rows, items);
             match from {
-                Some(1) => ui.set_lead(rows),
-                Some(_) => ui.set_more(rows),
+                Some(_) => ui.set_lead(rows),
                 None => ui.set_collections(rows),
             }
         }
@@ -323,7 +382,7 @@ fn cover(
             .collect::<Vec<_>>()
             .join(" ")
             .into(),
-        url: address(d, rank == Some(1)).into(),
+        url: address(d, false).into(),
         ..Default::default()
     }
 }
@@ -442,6 +501,10 @@ pub fn connect(s: &Rc<State>) {
         .ui
         .global::<Shell>()
         .set_screen(Screen::Zb));
+    on!(ui, on_open_saves, |s| s
+        .ui
+        .global::<Shell>()
+        .set_screen(Screen::Saves));
     on!(ui, on_resume, |s| {
         if let Some((id, _)) = bisect::profiles() {
             profile::choose(&s, &id);

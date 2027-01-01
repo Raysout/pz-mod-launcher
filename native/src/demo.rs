@@ -274,7 +274,7 @@ fn pose(s: &std::rc::Rc<State>) {
     }
     if arg("--other").is_some() {
         use slint::Model;
-        let tab = s.ui.global::<Home>().get_tabs().row_data(1);
+        let tab = s.ui.global::<Home>().get_others().row_data(0);
         if let Some(t) = tab {
             s.ui.global::<Home>().invoke_pick(t.id);
         }
