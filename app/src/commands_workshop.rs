@@ -111,7 +111,7 @@ pub fn workshop_collection(app: App, id: u64) -> R<WorkshopCollection> {
             collection: card,
             items: children
                 .into_iter()
-                .filter(|e| !e.title.is_empty())
+                .filter(|e| !e.title.is_empty() && !e.banned)
                 .map(|e| {
                     let est = s.state(e.id);
                     WorkshopItem::of(e, est)
@@ -136,6 +136,16 @@ pub fn workshop_cache_write(data: String) -> R<()> {
         std::fs::create_dir_all(d).map_err(err)?;
     }
     pzmm_core::profiles::write_atomic(&f, &data).map_err(err)
+}
+
+pub fn workshop_lists_read() -> R<pzmm_core::workshop_lists::WorkshopLists> {
+    let f = app_data(pzmm_core::workshop_lists::FILE)?;
+    Ok(pzmm_core::workshop_lists::read(&f))
+}
+
+pub fn workshop_lists_write(lists: pzmm_core::workshop_lists::WorkshopLists) -> R<()> {
+    let f = app_data(pzmm_core::workshop_lists::FILE)?;
+    pzmm_core::workshop_lists::write(&f, &lists).map_err(err)
 }
 
 pub fn workshop_states(app: App, ids: Vec<u64>) -> R<Vec<steamworks::LocalState>> {

@@ -809,6 +809,7 @@ impl WorkshopPage {
             items: p
                 .items
                 .into_iter()
+                .filter(|e| !e.banned)
                 .map(|e| {
                     let est = state(e.id);
                     WorkshopItem::of(e, est)
@@ -1066,4 +1067,56 @@ pub struct ConsoleLines {
     pub profile: String,
     pub lines: Vec<String>,
     pub reset: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw_item(id: u64, title: &str, banned: bool) -> pzmm_core::steamworks::Item {
+        pzmm_core::steamworks::Item {
+            id,
+            title: title.into(),
+            description: String::new(),
+            collection: false,
+            owner: 0,
+            author: None,
+            created: 0,
+            updated: 0,
+            tags: Vec::new(),
+            size: 0,
+            votes_up: 0,
+            votes_down: 0,
+            score: 0.0,
+            subscribers: 0,
+            preview_view: String::new(),
+            children: Vec::new(),
+            banned,
+        }
+    }
+
+    #[test]
+    fn workshop_page_hides_banned_items() {
+        let page = pzmm_core::steamworks::Page {
+            items: vec![
+                raw_item(1, "Good Mod", false),
+                raw_item(2, "Banned Mod", true),
+                raw_item(3, "Another Good Mod", false),
+            ],
+            total: 3,
+            page: 1,
+            from_cache: false,
+        };
+        let dto = WorkshopPage::of(page, |id| pzmm_core::steamworks::LocalState {
+            id,
+            subscribed: false,
+            installed: false,
+            update: false,
+            downloading: false,
+            downloaded: 0,
+            total: 0,
+        });
+        let ids: Vec<u64> = dto.items.iter().map(|i| i.id).collect();
+        assert_eq!(ids, vec![1, 3]);
+    }
 }
