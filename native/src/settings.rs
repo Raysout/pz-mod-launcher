@@ -341,7 +341,7 @@ pub fn show(s: &Rc<State>) {
         THEMES
             .iter()
             .position(|t| Some(*t) == theme.as_deref())
-            .unwrap_or(0) as i32,
+            .unwrap_or(2) as i32,
     );
     let dark = s.ui.global::<crate::Theme>().get_dark();
     let palettes = offered(s);

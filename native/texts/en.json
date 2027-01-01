@@ -1574,5 +1574,17 @@
   "saves.missing": "Missing: {m}",
   "saves.map_note": "Mods with a map ({m}): the map won’t show up in those saves, which keep their own map list.",
   "saves.done": "Mods added to the saves: {n}.",
-  "saves.ignored": "Warning ignored for those saves."
+  "saves.ignored": "Warning ignored for those saves.",
+  "palette.zomboid": "Zomboid",
+  "nav.group.play": "Play",
+  "nav.group.manage": "Manage",
+  "badge.ready": "Ready",
+  "badge.update": "Update available",
+  "badge.conflict": "Conflict",
+  "badge.need_zb": "Needs ZombieBuddy",
+  "settings.section.tools": "Tools and help",
+  "settings.tools.zb_desc": "Install, update or remove ZombieBuddy for Java mods",
+  "settings.tools.install_desc": "Game folder, version and file backups",
+  "settings.tools.help_desc": "Troubleshooting, guides and shortcuts",
+  "settings.back": "Settings"
 }

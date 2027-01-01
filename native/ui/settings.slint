@@ -1,6 +1,6 @@
 import { Theme, Tr } from "theme.slint";
-import { T, Ink, Line, Icon, Mid, Left, Plate, Btn, Press, Ring, Check, Segments, Field, Select, Scroll, Keyed } from "base.slint";
-import { Shell } from "shell.slint";
+import { T, Ink, Line, Icon, Mid, Left, Plate, Btn, Press, Ring, Check, Segments, Field, Select, Scroll, Keyed, BadgeKind, StatusBadge } from "base.slint";
+import { Shell, Screen } from "shell.slint";
 
 export struct Swatch { name: string, frame: color, ground: color, accent: color }
 export struct Draft { xmx: string, extra: string, zb: int, policy: int, import: bool }
@@ -48,8 +48,45 @@ component Help inherits HorizontalLayout {
 component Path-text inherits T { size: 12px; mono: true; lh: 28px; ch := Ink { visible: false; width: 0px; height: 0px; text: "0000000000000000000000000000000000000000000000000000"; size: 12px; mono: true; } width: min(self.natural, ch.natural); }
 component Amount inherits Mid { in property <string> text; T { text: root.text; num: true; size: 12.5px; lh: 28px; width: max(self.natural, 53.91px); } }
 
+component ToolCard inherits Press {
+    in property <string> title;
+    in property <string> desc;
+    in property <image> icon;
+    in property <bool> has-badge;
+    in property <BadgeKind> badge-kind: BadgeKind.ready;
+    in property <string> badge-text;
+    in property <string> badge-tip;
+    name: title;
+    min-height: inner.preferred-height;
+    horizontal-stretch: 1;
+    Plate {
+        at: root.absolute-position; w: root.width; h: root.height;
+        border-radius: Theme.radius-lg; border-width: Theme.hair;
+        border-color: root.hover ? Theme.c.accent : Theme.c.line_strong;
+        background: root.hover ? Theme.c.surface_2 : Theme.c.surface;
+        animate background, border-color { duration: Theme.fast; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    }
+    inner := VerticalLayout {
+        x: 0; y: 0; width: root.width;
+        padding: Theme.space-md; spacing: 6px; alignment: start;
+        HorizontalLayout { spacing: 8px;
+            Mid { Icon { source: root.icon; size: 16px; tint: root.hover ? Theme.c.accent : Theme.c.ink_2; } }
+            Mid { horizontal-stretch: 1; Ink { text: root.title; size: 13.5px; weight: 600; tone: Theme.c.ink; } }
+            if root.has-badge : Mid { StatusBadge { kind: root.badge-kind; text: root.badge-text; tip: root.badge-tip; compact: true; } }
+            Mid { Icon { source: @image-url("icons/chevron-right-1_75.svg"); size: 14px; tint: Theme.c.ink_3; } }
+        }
+        T { width: root.width - 24px; text: root.desc; size: 12px; wrap: true; tone: Theme.c.ink_2; }
+    }
+    if root.ring : Ring { radius: Theme.radius-lg + 3px; }
+}
+
 component Swatches inherits Rectangle {
-    height: 63.125px + 2 * Theme.hair; horizontal-stretch: 1;
+    property <length> step-x: 116px + 2 * Theme.hair;
+    property <length> card-w: 108px + 2 * Theme.hair;
+    property <length> card-h: 63.125px + 2 * Theme.hair;
+    property <int> cols: max(1, floor((root.width + 8px) / step-x));
+    property <int> rows: max(1, ceil(Settings.swatches.length / cols));
+    height: rows * card-h + (rows - 1) * 8px; horizontal-stretch: 1;
     property <bool> ring;
     accessible-role: groupbox; accessible-label: Tr.t("settings.palette");
     FocusScope { focus-on-click: false;
@@ -61,7 +98,7 @@ component Swatches inherits Rectangle {
         } }
     for s[i] in Settings.swatches : Rectangle {
         property <bool> on: i == Settings.palette;
-        x: i * (116px + 2 * Theme.hair); width: 108px + 2 * Theme.hair; height: root.height;
+        x: mod(i, root.cols) * root.step-x; y: floor(i / root.cols) * (root.card-h + 8px); width: root.card-w; height: root.card-h;
         accessible-role: radio-button; accessible-label: s.name; accessible-checkable: true; accessible-checked: on; accessible-action-default => { Settings.set-palette(i); }
         Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-width: Theme.hair; border-radius: 4px; border-color: on ? Theme.c.accent : Theme.c.line_strong; background: on ? Theme.c.accent_soft : Theme.c.surface; }
         Rectangle { x: 6px + Theme.hair; y: 6px + Theme.hair; width: 96px; height: 28px;
@@ -116,7 +153,33 @@ export component SettingsScreen inherits Scroll {
             big := Ink { free: true; x: 16px; y: 14px; width: 400px; text: Tr.t("nav.settings"); size: 24px; weight: 600; }
             Line { x: 0; y: parent.height - self.height; width: parent.width; } }
         VerticalLayout { padding: 16px; padding-top: 18px; padding-bottom: 32px; spacing: 14px;
-            Title { text: Tr.t("settings.section.appearance"); first: true; }
+            Title { text: Tr.t("settings.section.tools"); first: true; }
+            HorizontalLayout { spacing: 10px;
+                ToolCard {
+                    title: Tr.t("nav.zombiebuddy");
+                    desc: Tr.t("settings.tools.zb_desc");
+                    icon: @image-url("icons/puzzle-1_75.svg");
+                    has-badge: true;
+                    badge-kind: Shell.zb-warning != "" ? BadgeKind.conflict : Shell.zb-version != "" ? BadgeKind.ready : BadgeKind.need-zb;
+                    badge-text: Shell.zb-warning != "" ? Tr.t("badge.need_zb") : Shell.zb-version != "" ? "v" + Shell.zb-version : Tr.t("badge.need_zb");
+                    badge-tip: Shell.zb-warning;
+                    clicked => { Shell.go(Screen.zb); }
+                }
+                ToolCard {
+                    title: Tr.t("nav.install");
+                    desc: Tr.t("settings.tools.install_desc");
+                    icon: @image-url("icons/hard-drive-1_75.svg");
+                    clicked => { Shell.go(Screen.install); }
+                }
+                ToolCard {
+                    title: Tr.t("nav.help");
+                    desc: Tr.t("settings.tools.help_desc");
+                    icon: @image-url("icons/circle-question-mark-1_75.svg");
+                    clicked => { Shell.go(Screen.help); }
+                }
+            }
+
+            Title { text: Tr.t("settings.section.appearance"); }
             Group { tag: Tr.t("settings.theme"); Left { Segments { name: Tr.t("settings.theme"); options: [Tr.t("settings.theme.system"), Tr.t("settings.theme.light"), Tr.t("settings.theme.dark")]; current: Settings.theme; picked(i) => { Settings.set-theme(i); } } } }
             Group { tag: Tr.t("settings.palette"); Swatches { } }
             Group { tag: Tr.t("settings.scale");

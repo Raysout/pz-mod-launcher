@@ -173,7 +173,8 @@ impl State {
         let dark = match self.pref("tema").as_deref() {
             Some("claro") => false,
             Some("oscuro") => true,
-            _ => self.ui.get_system_dark(),
+            Some("sistema") => self.ui.get_system_dark(),
+            _ => true,
         };
         theme::apply(&self.ui, theme::PALETTES[self.palette()], dark);
     }

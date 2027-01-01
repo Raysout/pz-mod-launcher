@@ -520,3 +520,53 @@ export component Ask inherits Rectangle {
         }
     }
 }
+
+export enum BadgeKind { ready, update, conflict, need-zb }
+
+export component StatusBadge inherits Rectangle {
+    in property <BadgeKind> kind: BadgeKind.ready;
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> compact;
+    in property <bool> frame;
+    property <color> fg: kind == BadgeKind.ready ? (frame ? Theme.c.shell_ok : Theme.c.ok)
+        : kind == BadgeKind.update ? (frame ? Theme.c.shell_accent : Theme.c.accent)
+        : kind == BadgeKind.conflict ? (frame ? Theme.c.shell_danger : Theme.c.danger)
+        : (frame ? Theme.c.shell_warn : Theme.c.warn);
+    property <color> bg: frame ? fg.with-alpha(0.16)
+        : kind == BadgeKind.ready ? Theme.c.ok_soft
+        : kind == BadgeKind.update ? Theme.c.accent_soft
+        : kind == BadgeKind.conflict ? Theme.c.danger_soft
+        : Theme.c.warn_soft;
+    property <string> shown: text != "" ? text
+        : kind == BadgeKind.ready ? Tr.t("badge.ready")
+        : kind == BadgeKind.update ? Tr.t("badge.update")
+        : kind == BadgeKind.conflict ? Tr.t("badge.conflict")
+        : Tr.t("badge.need_zb");
+    property <image> glyph: kind == BadgeKind.ready ? @image-url("icons/check-2.svg")
+        : kind == BadgeKind.update ? @image-url("icons/download-1_75.svg")
+        : kind == BadgeKind.conflict ? @image-url("icons/circle-x-2.svg")
+        : @image-url("icons/puzzle-1_75.svg");
+    height: compact ? 20px : 22px;
+    width: row.preferred-width;
+    horizontal-stretch: 0; vertical-stretch: 0;
+    accessible-role: AccessibleRole.text; accessible-label: shown;
+    Plate {
+        at: root.absolute-position; w: root.width; h: root.height;
+        border-radius: Theme.radius; border-width: Theme.hair;
+        border-color: root.fg.with-alpha(0.32);
+        background: root.bg;
+    }
+    row := HorizontalLayout {
+        padding-left: root.compact ? 6px : 7px; padding-right: root.compact ? 6px : 8px;
+        spacing: 5px;
+        Mid { Icon { source: root.glyph; tint: root.fg; size: root.compact ? 12px : 13px; } }
+        Mid { Ink { text: root.shown; size: root.compact ? 11.5px : 12px; weight: 500; tone: root.fg; num: true; } }
+    }
+    if root.tip != "" : TouchArea {
+        changed has-hover => {
+            if (self.has-hover) { Tips.over(root.tip, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y); }
+            else { Tips.out(root.tip); }
+        }
+    }
+}

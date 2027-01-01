@@ -237,6 +237,7 @@ pub fn show(s: &Rc<State>) {
             e.game.folder.as_str().into()
         });
         let warning = e.zb.warning.as_deref().unwrap_or_default();
+        shell.set_zb_version(e.zb.in_game.as_deref().unwrap_or_default().into());
         shell.set_zb_warning(texts::error(warning, &s.language()).into());
     }
     show_profiles(s);

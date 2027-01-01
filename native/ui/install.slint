@@ -1,5 +1,6 @@
 import { Theme, Tr } from "theme.slint";
 import { T, Ink, Icon, Mid, Left, Plate, Line, Btn, Ask, Fluid } from "base.slint";
+import { Shell, Screen } from "shell.slint";
 
 export struct BackupRow { name: string, when: string, reason: string, files: string }
 export global Install {
@@ -18,7 +19,9 @@ export component InstallScreen inherits Rectangle {
     list := Fluid { width: root.width; height: root.height; content: all.preferred-height;
         property <length> w: min(900px, list.inner) - 32px;
         all := VerticalLayout { x: 0; y: 0; width: list.inner; height: self.preferred-height; alignment: start;
-            Rectangle { height: 26px + big.height + Theme.hair; vertical-stretch: 0; background: Theme.c.surface; big := T { x: 16px; y: 14px; width: self.natural; text: Tr.t("install.title"); size: 24px; weight: 600; } Line { x: 0; y: parent.height - self.height; width: parent.width; } }
+            Rectangle { height: 54px + big.height + Theme.hair; vertical-stretch: 0; background: Theme.c.surface;
+                Btn { x: 10px; y: 8px; subtle: true; icon: @image-url("icons/arrow-left-1_75.svg"); text: Tr.t("settings.back"); clicked => { Shell.go(Screen.settings); } }
+                big := T { x: 16px; y: 40px; width: self.natural; text: Tr.t("install.title"); size: 24px; weight: 600; } Line { x: 0; y: parent.height - self.height; width: parent.width; } }
             VerticalLayout { padding: 16px; alignment: start;
                 VerticalLayout { width: list.w; spacing: 10px;
                     Fact { tag: Tr.t("install.version"); Rectangle { height: 19.33px; v := T { x: 0; y: line.y + line.base - self.base; width: self.natural; text: Install.version; size: 11.96px; mono: true; } line := T { x: v.natural; y: 0.48px; width: self.natural; text: Install.build; tone: Theme.c.ink_3; } } }

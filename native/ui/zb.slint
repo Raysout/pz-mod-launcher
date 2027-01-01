@@ -1,5 +1,6 @@
 import { Theme, Tr } from "theme.slint";
 import { T, Ink, Icon, Mid, Left, Plate, Line, Btn, Measure, Fluid } from "base.slint";
+import { Shell, Screen } from "shell.slint";
 
 export struct Channel { channel: string, label: string, id: string, version: string, kind: int, text: string, free: bool, unsubscribe: bool, error: string, ask: bool }
 export struct BuddyRef { yes: bool, text: string }
@@ -43,9 +44,10 @@ export component ZbScreen inherits Rectangle {
     Measure { seventy := Ink { text: "0000000000000000000000000000000000000000000000000000000000000000000000"; size: 12.5px; } }
     list := Fluid { width: root.width; height: root.height; content: all.preferred-height; top <=> Buddy.top;
         all := VerticalLayout { x: 0; y: 0; width: list.inner; height: self.preferred-height; alignment: start;
-            Rectangle { height: 26px + big.height + 3px + about.height + Theme.hair; vertical-stretch: 0; background: Theme.c.surface;
-                big := T { x: 16px; y: 14px; width: self.natural; text: Tr.t("zb.title"); size: 24px; weight: 600; } about := T { x: 16px; y: 17px + big.height; width: min(self.natural, parent.width - 32px - (root.there ? go.width + 16px : 0px)); text: Tr.t("zb.text"); size: 12.5px; wrap: true; tone: Theme.c.ink_2; }
-                go := Btn { visible: root.there; tab: root.there; x: parent.width - 16px - self.width; y: 14px; width: self.preferred-width; subtle: true; danger: true; icon: @image-url("icons/trash-1_75.svg"); text: Tr.t("zb.remove.go"); clicked => { list.top = max(list.height - all.preferred-height, -remove.absolute-position.y + root.absolute-position.y + list.top); } }
+            Rectangle { height: 54px + big.height + 3px + about.height + Theme.hair; vertical-stretch: 0; background: Theme.c.surface;
+                Btn { x: 10px; y: 8px; subtle: true; icon: @image-url("icons/arrow-left-1_75.svg"); text: Tr.t("settings.back"); clicked => { Shell.go(Screen.settings); } }
+                big := T { x: 16px; y: 40px; width: self.natural; text: Tr.t("zb.title"); size: 24px; weight: 600; } about := T { x: 16px; y: 43px + big.height; width: min(self.natural, parent.width - 32px - (root.there ? go.width + 16px : 0px)); text: Tr.t("zb.text"); size: 12.5px; wrap: true; tone: Theme.c.ink_2; }
+                go := Btn { visible: root.there; tab: root.there; x: parent.width - 16px - self.width; y: 40px; width: self.preferred-width; subtle: true; danger: true; icon: @image-url("icons/trash-1_75.svg"); text: Tr.t("zb.remove.go"); clicked => { list.top = max(list.height - all.preferred-height, -remove.absolute-position.y + root.absolute-position.y + list.top); } }
                 Line { x: 0; y: parent.height - self.height; width: parent.width; } }
             VerticalLayout { padding: 16px; alignment: start;
                 if Buddy.warning != "" : VerticalLayout { padding-bottom: 14px; Left { Rectangle { width: root.w; height: 20px + alert.height; Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 4px; background: Theme.c.danger_soft; } Icon { x: 12px; y: (parent.height - 15px) / 2; size: 15px; source: @image-url("icons/circle-x-2.svg"); tint: Theme.c.danger; } alert := T { x: 35px; y: 10px; width: parent.width - 47px; text: Buddy.warning; wrap: true; tone: Theme.c.danger; } } } }

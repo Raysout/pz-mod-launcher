@@ -1574,5 +1574,17 @@
   "saves.missing": "Faltan: {m}",
   "saves.map_note": "Mods con mapa ({m}): el mapa no aparecerá en esas partidas, que guardan su propia lista de mapas.",
   "saves.done": "Mods añadidos a las partidas: {n}.",
-  "saves.ignored": "Aviso ignorado para esas partidas."
+  "saves.ignored": "Aviso ignorado para esas partidas.",
+  "palette.zomboid": "Zomboid",
+  "nav.group.play": "Jugar",
+  "nav.group.manage": "Gestionar",
+  "badge.ready": "Listo",
+  "badge.update": "Hay actualización",
+  "badge.conflict": "Conflicto",
+  "badge.need_zb": "Requiere ZombieBuddy",
+  "settings.section.tools": "Herramientas y ayuda",
+  "settings.tools.zb_desc": "Instala, actualiza o quita ZombieBuddy para mods Java",
+  "settings.tools.install_desc": "Carpeta del juego, versión y copias de archivos",
+  "settings.tools.help_desc": "Solución de problemas, guías y atajos",
+  "settings.back": "Ajustes"
 }

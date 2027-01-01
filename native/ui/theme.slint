@@ -4,7 +4,7 @@ export struct Colors {
     ground: color, surface: color, surface_2: color, surface_3: color, line: color, line_strong: color,
     ink: color, ink_2: color, ink_3: color,
     accent: color, accent_fill: color, accent_fill_hover: color, accent_ink: color, accent_soft: color, accent_soft_2: color,
-    danger: color, danger_soft: color, warn: color, warn_soft: color, ok: color,
+    danger: color, danger_soft: color, warn: color, warn_soft: color, ok: color, ok_soft: color,
     thread: color, thread_dependent: color, data: color, data_rest: color,
     map_1: color, map_2: color, map_3: color, map_4: color, map_5: color, map_6: color,
 }
@@ -17,6 +17,13 @@ export global Theme {
     out property <color> shell-line-strong: c.shell_ink_2.mix(c.shell, 72%);
     out property <duration> fast: moves ? 120ms : 0ms;
     out property <duration> dur: moves ? 180ms : 0ms;
+    out property <length> space-xs: 4px;
+    out property <length> space-sm: 8px;
+    out property <length> space-md: 12px;
+    out property <length> space-lg: 16px;
+    out property <length> radius: 4px;
+    out property <length> radius-lg: 6px;
+    out property <length> row-h: 30px;
     in-out property <string> sans: "Segoe UI Variable Text";
     in-out property <string> mono: "Cascadia Mono";
     in-out property <float> sans-up: 1.0791;

@@ -1,5 +1,6 @@
 import { Theme, Tr } from "theme.slint";
 import { T, Ink, Icon, Mid, Left, Plate, Line, Btn, Press, Ring, Field, Measure, Fluid } from "base.slint";
+import { Shell, Screen } from "shell.slint";
 
 export struct HelpBit { text: string, kind: int, gap: bool }
 export struct HelpText { mixed: bool, plain: string, bits: [HelpBit] }
@@ -52,7 +53,11 @@ component Link inherits Press {
 
 component Side inherits Rectangle {
     background: Theme.c.surface; callback open(string);
-    list := Fluid { x: 0; y: 0; width: root.width - 1px; height: root.height; content: all.preferred-height; accessible-role: AccessibleRole.list; accessible-label: Tr.t("help.index");
+    back := Rectangle { x: 0; y: 0; width: root.width - 1px; height: 40px;
+        Btn { x: 8px; y: 6px; subtle: true; icon: @image-url("icons/arrow-left-1_75.svg"); text: Tr.t("settings.back"); clicked => { Shell.go(Screen.settings); } }
+        Line { x: 0; y: 39px; width: parent.width; }
+    }
+    list := Fluid { x: 0; y: 40px; width: root.width - 1px; height: root.height - 40px; content: all.preferred-height; accessible-role: AccessibleRole.list; accessible-label: Tr.t("help.index");
         all := VerticalLayout { x: 8px; y: 0; width: list.inner - 16px; height: self.preferred-height; padding-top: 8px; padding-bottom: 8px; alignment: start;
             Entry { text: Tr.t("help.title"); on: !Help.looking && Help.kind == 0; clicked => { root.open(""); } }
             for g in Help.groups : VerticalLayout { alignment: start; Rectangle { height: 27.671875px; T { x: 8px; y: 9px; width: parent.width - 16px; text: g.title; size: 11.5px; weight: 600; tone: Theme.c.ink_3; } }

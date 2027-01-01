@@ -5,7 +5,14 @@ use slint::{Color, ComponentHandle};
 use crate::palettes::RULES;
 use crate::{App as Window, Colors, Theme};
 
-pub const PALETTES: [&str; 5] = ["launcher", "knox", "military", "blackout", "contrast"];
+pub const PALETTES: [&str; 6] = [
+    "zomboid",
+    "launcher",
+    "knox",
+    "military",
+    "blackout",
+    "contrast",
+];
 
 fn tokens(palette: &str, dark: bool) -> HashMap<&'static str, u32> {
     RULES
@@ -26,7 +33,7 @@ pub fn colors(palette: &str, dark: bool) -> Colors {
         ground "ground", surface "surface", surface_2 "surface-2", surface_3 "surface-3", line "line", line_strong "line-strong",
         ink "ink", ink_2 "ink-2", ink_3 "ink-3", accent "accent", accent_fill "accent-fill", accent_fill_hover "accent-fill-hover",
         accent_ink "accent-ink", accent_soft "accent-soft", accent_soft_2 "accent-soft-2", danger "danger", danger_soft "danger-soft",
-        warn "warn", warn_soft "warn-soft", ok "ok", thread "thread", thread_dependent "thread-dependent", data "data", data_rest "data-rest",
+        warn "warn", warn_soft "warn-soft", ok "ok", ok_soft "ok-soft", thread "thread", thread_dependent "thread-dependent", data "data", data_rest "data-rest",
         map_1 "map-1", map_2 "map-2", map_3 "map-3", map_4 "map-4", map_5 "map-5", map_6 "map-6")
 }
 
