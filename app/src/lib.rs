@@ -1469,10 +1469,55 @@ fn pending_items(j: &Game) -> std::collections::BTreeSet<u64> {
 pub fn library(app: App) -> R<Vec<LibraryMod>> {
     let e = app.state();
     let j = game(e)?;
-    let pending_ids = pending_items(&j);
+    let ws = j
+        .library
+        .as_ref()
+        .and_then(|b| steam::read_workshop_state(b, PZ_APP_ID).ok())
+        .unwrap_or_default();
+    let pending_ids: std::collections::BTreeSet<u64> = ws.pending_ids().into_iter().collect();
+
+    let mut used_by_key: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    let mut used_by_id: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    if let Ok(a) = store() {
+        let (good, _) = a.read_all();
+        for p in good {
+            for entry in &p.mods {
+                if !entry.key.is_empty() {
+                    let list = used_by_key.entry(entry.key.clone()).or_default();
+                    if !list.contains(&p.name) {
+                        list.push(p.name.clone());
+                    }
+                }
+                let nid = entry.id.trim().to_ascii_lowercase();
+                if !nid.is_empty() {
+                    let list = used_by_id.entry(nid).or_default();
+                    if !list.contains(&p.name) {
+                        list.push(p.name.clone());
+                    }
+                }
+            }
+        }
+    }
+
     Ok(visible_mods(e, false)?
         .iter()
-        .map(|m| LibraryMod::of(m, &pending_ids))
+        .map(|m| {
+            let ws_size = match m.source {
+                mods::Source::Workshop { id } => ws.items.get(&id).map(|i| i.size).filter(|s| *s > 0),
+                mods::Source::Local => None,
+            };
+            let bytes = ws_size.unwrap_or_else(|| pzmm_core::maintenance::dir_size(&m.folder));
+            let mut used_in = used_by_key.get(&m.key).cloned().unwrap_or_default();
+            if used_in.is_empty()
+                && let Some(id) = m.id()
+                && let Some(by_id) = used_by_id.get(&id.trim().to_ascii_lowercase())
+            {
+                used_in = by_id.clone();
+            }
+            LibraryMod::of(m, &pending_ids, bytes, used_in)
+        })
         .collect())
 }
 

@@ -14,6 +14,7 @@ pub mod integrity;
 pub mod java_review;
 pub mod jfr;
 pub mod launch;
+pub mod library_cleanup;
 pub mod links;
 pub mod lotpack;
 pub mod lua;

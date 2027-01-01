@@ -445,10 +445,48 @@ pub struct LibraryMod {
     pub error: Option<String>,
     pub pending: bool,
     pub added: Option<i64>,
+    #[serde(default)]
+    pub poster: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub folder: Option<String>,
+    #[serde(default)]
+    pub bytes: u64,
+    #[serde(default)]
+    pub used_in: Vec<String>,
+}
+
+fn find_poster_path(m: &ScannedMod) -> Option<String> {
+    let roots = m.roots();
+    if let Some(info) = m.info.as_ref() {
+        for p in &info.posters {
+            if let Some(found) = roots
+                .iter()
+                .rev()
+                .filter_map(|r| pzmm_core::paths::inside(&m.folder, r, p))
+                .find(|r| r.is_file())
+            {
+                return Some(found.to_string_lossy().into_owned());
+            }
+        }
+    }
+    roots
+        .iter()
+        .rev()
+        .map(|r| r.join("poster.png"))
+        .chain(std::iter::once(m.folder.join("poster.png")))
+        .find(|r| r.is_file())
+        .map(|r| r.to_string_lossy().into_owned())
 }
 
 impl LibraryMod {
-    pub fn of(m: &ScannedMod, pending_ids: &std::collections::BTreeSet<u64>) -> LibraryMod {
+    pub fn of(
+        m: &ScannedMod,
+        pending_ids: &std::collections::BTreeSet<u64>,
+        bytes: u64,
+        used_in: Vec<String>,
+    ) -> LibraryMod {
         let (source, workshop_id) = source_of(m);
         let info = m.info.as_ref();
         LibraryMod {
@@ -470,6 +508,14 @@ impl LibraryMod {
                 .ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs() as i64),
+            poster: find_poster_path(m),
+            description: info
+                .and_then(|i| i.description.as_deref())
+                .map(clear_description)
+                .filter(|t| !t.is_empty()),
+            folder: Some(m.folder.to_string_lossy().into_owned()),
+            bytes,
+            used_in,
         }
     }
 }
