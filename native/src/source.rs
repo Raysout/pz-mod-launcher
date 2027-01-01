@@ -86,6 +86,7 @@ from! {
     workshop_cache() -> Option<String> = workshop_cache_read, |app| pzmm_app::workshop_cache_read();
     workshop_lists() -> pzmm_core::workshop_lists::WorkshopLists = workshop_lists_read, |app| { let _ = app; pzmm_app::workshop_lists_read() };
     workshop_lists_save(lists: pzmm_core::workshop_lists::WorkshopLists) -> () = workshop_lists_write, |app| { let _ = app; pzmm_app::workshop_lists_write(lists) };
+    viewpoint_catalog() -> (String, pzmm_core::viewpoint::ViewpointCatalog) = viewpoint_catalog_read, |app| { let _ = app; pzmm_app::viewpoint_catalog_read() };
     workshop_states(ids: Vec<u64>) -> Vec<LocalState> = workshop_states, |app| pzmm_app::workshop_states(app, ids);
 
     save_copies() -> Vec<PlaceView> = save_copies_view, |app| pzmm_app::save_copies_view(app);
@@ -115,6 +116,9 @@ from! {
 
     view(id: String) -> ProfileView = profile_view, |app| pzmm_app::profile_view(app, id);
     changes(id: String) -> Option<pzmm_core::snapshot::SessionDiff> = profile_changes, |app| pzmm_app::profile_changes(app, id);
+    coop_check(id: String) -> pzmm_core::coop::CoopCheckReport = profile_coop_check, |app| pzmm_app::profile_coop_check(app, id);
+    compare_friend(id: String, text: String) -> pzmm_core::coop::FriendDiff = profile_compare_friend, |app| pzmm_app::profile_compare_friend(app, id, text);
+    friend_guide(id: String, lang: String) -> String = profile_friend_guide, |app| pzmm_app::profile_friend_guide(app, id, lang);
     set_enabled(id: String, mod_id: String, enabled: bool) -> ProfileView = profile_set_enabled, |app| pzmm_app::profile_set_enabled(app, id, mod_id, enabled);
     set_enabled_many(id: String, mod_ids: Vec<String>, enabled: bool) -> usize = profile_set_enabled_many, |app| pzmm_app::profile_set_enabled_many(id, mod_ids, enabled);
     pin(id: String, mod_id: String, pinned: bool) -> () = profile_pin, |app| pzmm_app::profile_pin(id, mod_id, pinned);
@@ -162,7 +166,7 @@ from! {
     workshop_download(ids: Vec<u64>) -> Vec<u64> = workshop_download, |app| pzmm_app::workshop_download(app, ids);
     probe_report(id: String) -> Option<ProbeReport> = probe_report, |app| pzmm_app::probe_report(app, id);
     export(id: String) -> Export = profile_export, |app| pzmm_app::profile_export(app, id);
-    share(id: String) -> String = profile_share, |app| pzmm_app::profile_share(id);
+    share(id: String) -> String = profile_share, |app| pzmm_app::profile_share(app, id);
     profile_settings(id: String, settings: ProfileSettings) -> () = profile_settings, |app| pzmm_app::profile_settings(id, settings);
     rename(id: String, name: String) -> () = profile_rename, |app| pzmm_app::profile_rename(id, name);
     duplicate(id: String, name: String) -> ProfileSummary = profile_duplicate, |app| pzmm_app::profile_duplicate(id, name);

@@ -17,6 +17,8 @@ export struct WsReq { title: string, done: bool }
 export struct WsChild { title: string, on: bool, done: bool, url: string, pic: image, pictured: bool }
 export struct WsLocalCol { id: string, name: string, count: int, active: bool, has-card: bool }
 export struct WsCatRow { is-header: bool, raw: string, label: string, on: bool }
+export struct WsVpEntry { id: string, title: string, role: string, status: int, status-label: string, note: string }
+export struct WsVpPreset { id: string, name: string, note: string, count: string }
 export struct BbLine { text: styled-text, empty: bool, size: float, height: float, code: int, mono: bool, soft: bool, spoiler: int, covered: bool, from: int, to: int }
 export struct BbPiece { above: float, left: float, marks: int, marker: string, line: BbLine }
 export struct BbCell { least: float, most: float, pieces: [BbPiece] }
@@ -28,6 +30,7 @@ export global Ws {
     in property <[string]> tags; in property <[string]> all-tags; in property <[bool]> tags-on; in-out property <string> link; in property <bool> grid; in-out property <int> menus;
     in property <int> list-mode; in property <string> active-col; in property <int> fav-count;
     in property <[WsLocalCol]> local-cols; in property <[WsCatRow]> cat-rows;
+    in property <string> vp-path; in property <string> vp-error; in property <[WsVpEntry]> vp-entries; in property <[WsVpPreset]> vp-presets;
     in property <int> build-filter; in property <bool> mp-filter; in property <bool> zb-filter; in property <string> zb-note; in property <bool> tags-and;
     in-out property <bool> creating-col; in-out property <string> new-col-name; in-out property <bool> show-cats: true;
     in property <int> state; in property <string> error; in property <string> nothing; in property <bool> loading; in property <[WsItem]> items; in property <string> page-text; in property <bool> before; in property <bool> after; in-out property <length> top;
@@ -36,6 +39,7 @@ export global Ws {
     callback entered(); callback gone(); callback reload(); callback open-item(int); callback subscribe-item(int); callback written(); callback search(); callback pick-order(int); callback toggle-tag(string); callback clear-tags(); callback turn(int); callback set-grid-view(bool); callback pick-tab(bool); callback open-link(); callback open-steam(bool); callback open-url(string);
     callback set-list-mode(int, string); callback set-build-filter(int); callback toggle-mp(); callback toggle-zb();
     callback toggle-fav-item(int); callback toggle-fav-card(); callback create-col(); callback delete-col(string); callback toggle-card-col(string);
+    callback vp-reload(); callback vp-open-json(); callback vp-open-entry(int); callback vp-search-entry(int); callback vp-install-preset(int);
     callback subscribe(bool); callback unsubscribe(); callback pick-target(int); callback open-req(int); callback subscribe-reqs(); callback choose-child(int); callback choose-all(bool); callback subscribe-chosen(bool); callback resize-letter(int); callback widen(float); callback reveal(int);
     callback near(int, bool); callback near-child(int); callback near-picture(int);
 }
@@ -201,6 +205,7 @@ component CatSidebar inherits Rectangle {
         all := VerticalLayout { x: 0; y: 0; width: list.inner; padding: 10px; spacing: 4px; alignment: start;
             T { text: Tr.t("ws.my_lists"); size: 11px; weight: 600; tone: Theme.c.ink_3; }
             SideNavBtn { label: Tr.t("ws.all_workshop"); on: Ws.list-mode == 0; icon: @image-url("icons/store-1_75.svg"); clicked => { Ws.set-list-mode(0, ""); } }
+            SideNavBtn { label: Tr.t("vp.title"); on: Ws.list-mode == 3; icon: @image-url("icons/compass-1_75.svg"); clicked => { Ws.set-list-mode(3, ""); } }
             SideNavBtn { label: Tr.t("ws.favorites"); count: Ws.fav-count > 0 ? Ws.fav-count : ""; on: Ws.list-mode == 1; icon: @image-url("icons/star-1_75.svg"); clicked => { Ws.set-list-mode(1, ""); } }
             for c in Ws.local-cols : Rectangle { height: 28px; vertical-stretch: 0;
                 col-btn := Press { x: 0; y: 0; width: parent.width - 22px; height: 28px; name: c.name; clicked => { Ws.set-list-mode(2, c.id); }
@@ -249,6 +254,82 @@ component Act inherits Rectangle {
     b := Btn { x: 0; width: self.preferred-width; text: root.text; icon: root.icon; primary: root.primary; subtle: root.subtle; danger: root.danger; on: root.on; enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
+component ViewpointView inherits Rectangle {
+    background: Theme.c.surface; clip: true;
+    list := Fluid { width: root.width; height: root.height; content: all.preferred-height;
+        all := VerticalLayout { x: 0; y: 0; width: list.inner; padding: 16px; spacing: 18px; alignment: start;
+            Rectangle { height: max(hd.preferred-height, acts.preferred-height); vertical-stretch: 0;
+                hd := VerticalLayout { x: 0; y: 0; width: max(160px, parent.width - acts.preferred-width - 12px); spacing: 3px; alignment: start;
+                    T { text: Tr.t("vp.heading"); size: 17px; weight: 600; }
+                    T { text: Tr.t("vp.subtitle"); size: 12px; wrap: true; tone: Theme.c.ink_2; }
+                }
+                acts := HorizontalLayout { x: parent.width - self.preferred-width; y: 0; width: self.preferred-width; height: 28px; spacing: 6px;
+                    Btn { icon: @image-url("icons/folder-open-1_75.svg"); text: Tr.t("vp.open_json"); tip: Ws.vp-path; clicked => { Ws.vp-open-json(); } }
+                    Btn { subtle: true; pad: 6px; icon: @image-url("icons/refresh-cw-1_75.svg"); name: Tr.t("vp.reload"); tip: Tr.t("vp.reload"); clicked => { Ws.vp-reload(); } }
+                }
+            }
+
+            if Ws.vp-error != "" : HorizontalLayout { spacing: 6px; alignment: start;
+                Mid { Icon { size: 15px; source: @image-url("icons/circle-x-2.svg"); tint: Theme.c.danger; } }
+                T { text: Ws.vp-error; wrap: true; tone: Theme.c.danger; size: 12.5px; }
+            }
+
+            // Presets
+            if Ws.vp-presets.length > 0 : VerticalLayout { spacing: 8px; alignment: start;
+                T { text: Tr.t("vp.presets"); size: 12px; weight: 600; tone: Theme.c.ink_2; }
+                for pr[i] in Ws.vp-presets : Rectangle {
+                    height: pr-in.preferred-height + 2 * Theme.hair; vertical-stretch: 0;
+                    Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 5px; border-width: Theme.hair; border-color: Theme.c.accent.mix(Theme.c.line, 48%); background: Theme.c.ground; }
+                    pr-in := VerticalLayout { x: Theme.hair; y: Theme.hair; width: parent.width - 2 * Theme.hair; padding: 12px; spacing: 8px;
+                        Rectangle { height: max(pr-t.preferred-height, pr-b.preferred-height); vertical-stretch: 0;
+                            pr-t := VerticalLayout { x: 0; y: 0; width: max(120px, parent.width - pr-b.preferred-width - 12px); spacing: 3px; alignment: start;
+                                HorizontalLayout { spacing: 8px; alignment: start;
+                                    Mid { T { text: pr.name; size: 14px; weight: 600; } }
+                                    Mid { MicroPill { text: pr.count; fg: Theme.c.accent; bg: Theme.c.accent_soft; } }
+                                }
+                                if pr.note != "" : T { text: pr.note; size: 12px; wrap: true; tone: Theme.c.ink_2; }
+                            }
+                            pr-b := HorizontalLayout { x: parent.width - self.preferred-width; y: 0; width: self.preferred-width; height: 28px;
+                                Btn { primary: true; icon: @image-url("icons/download-2.svg"); text: Tr.t("vp.install_preset"); clicked => { Ws.vp-install-preset(i); } }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Catalog entries
+            VerticalLayout { spacing: 8px; alignment: start;
+                T { text: Tr.t("vp.catalog"); size: 12px; weight: 600; tone: Theme.c.ink_2; }
+                for e[i] in Ws.vp-entries : Rectangle {
+                    height: e-in.preferred-height + 2 * Theme.hair; vertical-stretch: 0;
+                    Plate { at: parent.absolute-position; w: parent.width; h: parent.height; border-radius: 5px; border-width: Theme.hair; border-color: Theme.c.line; background: Theme.c.ground; }
+                    e-in := VerticalLayout { x: Theme.hair; y: Theme.hair; width: parent.width - 2 * Theme.hair; padding: 12px; spacing: 6px;
+                        Rectangle { height: max(e-head.preferred-height, e-acts.preferred-height); vertical-stretch: 0;
+                            e-head := VerticalLayout { x: 0; y: 0; width: max(120px, parent.width - e-acts.preferred-width - 12px); spacing: 4px; alignment: start;
+                                HorizontalLayout { spacing: 6px; alignment: start;
+                                    Mid { T { text: e.title; size: 13.5px; weight: 600; } }
+                                    Mid { MicroPill {
+                                        text: e.status-label;
+                                        fg: e.status == 0 ? Theme.c.ok : e.status == 2 ? Theme.c.danger : Theme.c.warn;
+                                        bg: e.status == 0 ? Theme.c.ok_soft : e.status == 2 ? Theme.c.danger_soft : Theme.c.warn_soft;
+                                    } }
+                                    if e.role != "" : Mid { MicroPill { text: e.role; fg: Theme.c.ink_2; bg: Theme.c.surface_2; } }
+                                }
+                                T { text: "ID " + e.id; size: 11px; mono: true; tone: Theme.c.ink_3; }
+                            }
+                            e-acts := HorizontalLayout { x: parent.width - self.preferred-width; y: 0; width: self.preferred-width; height: 26px; spacing: 6px;
+                                Btn { height: 26px; text: Tr.t("vp.open_card"); clicked => { Ws.vp-open-entry(i); } }
+                                Btn { subtle: true; height: 26px; icon: @image-url("icons/search-1_75.svg"); text: Tr.t("vp.search_steam"); clicked => { Ws.vp-search-entry(i); } }
+                            }
+                        }
+                        if e.note != "" : T { text: e.note; size: 12px; wrap: true; tone: Theme.c.ink_2; }
+                    }
+                }
+            }
+        }
+    }
+}
+
 component Main inherits Rectangle {
     property <bool> narrow: self.width <= 760px;
     property <bool> cats-visible: Ws.show-cats && self.width >= 520px;
@@ -287,7 +368,7 @@ component Main inherits Rectangle {
                     for t in Ws.tags : Chip { text: t; clicked => { Ws.toggle-tag(t); } }
                     if Ws.tags.length > 0 : FilterPill { text: Tr.t("ws.clear_short"); on: false; clicked => { Ws.clear-tags(); } }
                 }
-                if Ws.list-mode != 0 : HorizontalLayout { spacing: 8px; alignment: start;
+                if Ws.list-mode == 1 || Ws.list-mode == 2 : HorizontalLayout { spacing: 8px; alignment: start;
                     FilterPill { text: "ZombieBuddy"; tip: Tr.t("ws.zb_filter_tip"); on: Ws.zb-filter; active-fg: Theme.c.warn; active-bg: Theme.c.warn_soft; clicked => { Ws.toggle-zb(); } }
                     if Ws.zb-filter && Ws.zb-note != "" : Mid { T { text: Ws.zb-note; size: 11.5px; tone: Theme.c.warn; } }
                 }
@@ -296,7 +377,8 @@ component Main inherits Rectangle {
 
         body := Rectangle { vertical-stretch: 1;
             if root.cats-visible : CatSidebar { x: 0; y: 0; width: root.cats-w; height: parent.height; }
-            Items { x: root.cats-w; y: 0; width: parent.width - root.cats-w; height: parent.height; narrow: (parent.width - root.cats-w) <= 680px; }
+            if Ws.list-mode == 3 : ViewpointView { x: root.cats-w; y: 0; width: parent.width - root.cats-w; height: parent.height; }
+            if Ws.list-mode != 3 : Items { x: root.cats-w; y: 0; width: parent.width - root.cats-w; height: parent.height; narrow: (parent.width - root.cats-w) <= 680px; }
         }
     }
 }

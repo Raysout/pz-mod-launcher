@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use pzmm_app::{R, WorkshopCollection, WorkshopDetails, WorkshopItem};
 use pzmm_core::steamworks::{LocalState, Order, Query};
+use pzmm_core::viewpoint::{ModStatus, ViewpointCatalog};
 use pzmm_core::workshop_lists::{
     BUILD_TAGS, MULTIPLAYER_TAG, SavedItem, TOPIC_GROUPS, WorkshopLists, requires_zombiebuddy,
 };
@@ -17,7 +18,7 @@ use crate::steam::{self, Card, Page, STEAM};
 use crate::subscribe::{self, To};
 use crate::{
     BbBlock, BbCell, BbLine, BbPiece, BbRow, Screen, Shell, Theme, Ws, WsCard, WsCatRow, WsChild,
-    WsItem, WsLocalCol, WsReq, images, names, shell, texts, when,
+    WsItem, WsLocalCol, WsReq, WsVpEntry, WsVpPreset, images, names, shell, texts, when,
 };
 
 const BY_PAGE: u32 = 50;
@@ -71,6 +72,9 @@ struct Desk {
     page: Option<Rc<Page>>,
     visible: Vec<WorkshopItem>,
     lists: WorkshopLists,
+    vp_path: String,
+    vp_catalog: ViewpointCatalog,
+    vp_error: Option<String>,
     list_mode: i32,
     active_col: Option<String>,
     zb_only: bool,
@@ -101,6 +105,9 @@ impl Desk {
             page: None,
             visible: Vec::new(),
             lists: WorkshopLists::default(),
+            vp_path: String::new(),
+            vp_catalog: ViewpointCatalog::default(),
+            vp_error: None,
             list_mode: 0,
             active_col: None,
             zb_only: false,
@@ -193,9 +200,13 @@ fn enter(s: &Rc<State>) {
     DESK.with_borrow_mut(|d| {
         let turn = d.turn + 1;
         let lists = std::mem::take(&mut d.lists);
+        let vp_catalog = std::mem::take(&mut d.vp_catalog);
+        let vp_path = std::mem::take(&mut d.vp_path);
         *d = Desk {
             turn,
             lists,
+            vp_catalog,
+            vp_path,
             ..Desk::new(collections)
         };
         if collections {
@@ -203,6 +214,7 @@ fn enter(s: &Rc<State>) {
         }
     });
     refresh_in_profile(s);
+    load_viewpoint_catalog(s);
     job(
         |x| x.workshop_lists(),
         |s, r| {
@@ -710,6 +722,32 @@ fn standing(s: &State, d: &Desk, i: &WorkshopItem) -> (i32, String) {
     }
 }
 
+fn load_viewpoint_catalog(_: &Rc<State>) {
+    job(
+        |x| x.viewpoint_catalog(),
+        |s, r| {
+            DESK.with_borrow_mut(|d| match r {
+                Ok((path, cat)) => {
+                    d.vp_path = path;
+                    d.vp_catalog = cat;
+                    d.vp_error = None;
+                }
+                Err(e) => d.vp_error = Some(e),
+            });
+            show(s);
+        },
+    );
+}
+
+fn role_label(s: &State, role: &str) -> String {
+    if role.trim().is_empty() {
+        return String::new();
+    }
+    let key = format!("vp.role.{}", role.trim().to_ascii_lowercase());
+    let t = s.t(&key);
+    if t == key { role.to_string() } else { t }
+}
+
 fn refresh_in_profile(s: &Rc<State>) {
     if let Some(v) = s.view() {
         let ids: HashSet<u64> = v.rows.iter().filter_map(|r| r.workshop_id).collect();
@@ -925,6 +963,47 @@ pub fn show(s: &Rc<State>) {
         renew(ui.get_cat_rows(), build_cat_rows(s, &t.tags), |m| {
             ui.set_cat_rows(m)
         });
+        ui.set_vp_path(d.vp_path.as_str().into());
+        ui.set_vp_error(
+            d.vp_error
+                .as_deref()
+                .map(|e| texts::error(e, &l))
+                .unwrap_or_default()
+                .into(),
+        );
+        let vp_entries: Vec<WsVpEntry> = d
+            .vp_catalog
+            .entries
+            .iter()
+            .map(|e| {
+                let (st_code, st_key) = match e.status {
+                    ModStatus::Verified => (0, "vp.status.verified"),
+                    ModStatus::Untested => (1, "vp.status.untested"),
+                    ModStatus::Breaks => (2, "vp.status.breaks"),
+                };
+                WsVpEntry {
+                    id: e.id.to_string().into(),
+                    title: e.title.as_str().into(),
+                    role: role_label(s, &e.role).into(),
+                    status: st_code,
+                    status_label: s.t(st_key).into(),
+                    note: e.note.as_str().into(),
+                }
+            })
+            .collect();
+        renew(ui.get_vp_entries(), vp_entries, |m| ui.set_vp_entries(m));
+        let vp_presets: Vec<WsVpPreset> = d
+            .vp_catalog
+            .presets
+            .iter()
+            .map(|p| WsVpPreset {
+                id: p.id.as_str().into(),
+                name: p.name.as_str().into(),
+                note: p.note.as_str().into(),
+                count: s.count("ws.n_mods", p.ids.len()).into(),
+            })
+            .collect();
+        renew(ui.get_vp_presets(), vp_presets, |m| ui.set_vp_presets(m));
         let build_idx = if t.tags.iter().any(|x| x == "Build 42") {
             1
         } else if t.tags.iter().any(|x| x == "Build 41") {
@@ -1661,6 +1740,45 @@ pub fn connect(s: &Rc<State>) {
         if let Some(lists) = saved {
             show(&s);
             save_lists(lists);
+        }
+    });
+    on!(ui, on_vp_reload, |s| load_viewpoint_catalog(&s));
+    on!(ui, on_vp_open_json, |s| {
+        let path = DESK.with_borrow(|d| d.vp_path.clone());
+        if !path.is_empty()
+            && let Err(e) = open_outside(&path)
+        {
+            s.fail(&e);
+        }
+    });
+    on!(ui, on_vp_open_entry, |s, idx| {
+        let id = DESK.with_borrow(|d| d.vp_catalog.entries.get(idx as usize).map(|e| e.id));
+        if let Some(id) = id {
+            open(&s, id, false, false);
+        }
+    });
+    on!(ui, on_vp_search_entry, |s, idx| {
+        let title =
+            DESK.with_borrow(|d| d.vp_catalog.entries.get(idx as usize).map(|e| e.title.clone()));
+        if let Some(title) = title {
+            edit(&s, |t| {
+                t.text = title.clone();
+                t.searched = title;
+                t.page = 1;
+            });
+        }
+    });
+    on!(ui, on_vp_install_preset, |s, idx| {
+        let picked = DESK.with_borrow(|d| {
+            d.vp_catalog
+                .presets
+                .get(idx as usize)
+                .map(|p| (p.name.clone(), p.ids.clone()))
+        });
+        if let Some((name, ids)) = picked
+            && !ids.is_empty()
+        {
+            bring_to_new(&s, ids, name);
         }
     });
     on!(ui, on_turn, |s, by| edit(&s, |t| t.page =

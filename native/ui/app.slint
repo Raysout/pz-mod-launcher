@@ -1,7 +1,7 @@
 import { Theme, Tr, Colors } from "theme.slint";
 import { T, Ink, Line, Plate, Icon, Mid, Left, Btn, Press, Ring, Tips, Win, Measure, Rich, Word, Moving, Keys, Keyed, Field, Scroll, BadgeKind, StatusBadge } from "base.slint";
 import { Shell, Screen, ProfileEntry, Account, Notice, Copying } from "shell.slint";
-import { Profile, Tab, Run, Header, SubBar, Empty, Reading, RowsShape } from "profile.slint";
+import { Profile, Tab, Run, Header, SubBar, CoopPanel, Empty, Reading, RowsShape } from "profile.slint";
 import { Order, OrderRow, Stroke, Dot, Add, AddRow, OrderTable } from "order.slint";
 import { Notices, BlockLine, SaveRow, ProposalRow, Over } from "notices.slint";
 import { Conflicts, ConflictRow, ConflictLine, FixButton, Keep, ConflictsTab } from "conflicts.slint";
@@ -16,7 +16,7 @@ import { Sand, SandPage, SandRow, SandboxTab } from "sandbox.slint";
 import { Maps, MapRow, MapSide, MapCell, MapMark, MapHint, World, MapShape, MapName, MapTile, MapsTab } from "maps.slint";
 import { News, NewsLine, NewsVersion, Import } from "notices-app.slint";
 import { Help, HelpBit, HelpText, HelpLink, HelpGroup, HelpStep, HelpHit, KeyRow, KeyGroup, HelpScreen } from "help.slint";
-import { Ws, WsItem, WsCard, WsReq, WsChild, WsLocalCol, WsCatRow, BbLine, BbPiece, BbCell, BbRow, BbBlock, WorkshopScreen } from "workshop.slint";
+import { Ws, WsItem, WsCard, WsReq, WsChild, WsLocalCol, WsCatRow, WsVpEntry, WsVpPreset, BbLine, BbPiece, BbCell, BbRow, BbBlock, WorkshopScreen } from "workshop.slint";
 import { Home, HomeTab, Broken, Cover, HomeScreen } from "home.slint";
 import { Saves, SaveLine, SavesScreen } from "saves.slint";
 import { Buddy, Channel, BuddyRef, ZbScreen } from "zb.slint";
@@ -31,7 +31,7 @@ export { Sand, SandPage, SandRow }
 export { Maps, MapRow, MapSide, MapCell, MapMark, MapHint, World, MapShape, MapName, MapTile }
 export { News, NewsLine, NewsVersion, Import }
 export { Help, HelpBit, HelpText, HelpLink, HelpGroup, HelpStep, HelpHit, KeyRow, KeyGroup }
-export { Ws, WsItem, WsCard, WsReq, WsChild, WsLocalCol, WsCatRow, BbLine, BbPiece, BbCell, BbRow, BbBlock }
+export { Ws, WsItem, WsCard, WsReq, WsChild, WsLocalCol, WsCatRow, WsVpEntry, WsVpPreset, BbLine, BbPiece, BbCell, BbRow, BbBlock }
 export { Home, HomeTab, Broken, Cover, Saves, SaveLine, Buddy, Channel, BuddyRef, Install, BackupRow }
 export { Profile, Tab, Run, Order, OrderRow, Stroke, Dot, Add, AddRow, Notices, BlockLine, SaveRow, ProposalRow, Details, Dep, PatchLine, Fact, FindingRow }
 
@@ -126,6 +126,7 @@ component ProfileScreen inherits Rectangle {
                     Line { x: 0; y: 40px; width: parent.width; }
                     DetailPanel { x: 0; y: 40px + Theme.hair; width: parent.width; height: parent.height - self.y; side: false; } } } }
         if Profile.end-title != "" : LastLines { most: Win.height * 0.3; } }
+    if Profile.coop-open : CoopPanel { }
 }
 
 component StatusBar inherits Rectangle {
