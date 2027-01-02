@@ -20,8 +20,8 @@
       "icons/icon.ico"
     ],
     "publisher": "PZ Mod Manager",
-    "shortDescription": "Gestor de mods de Project Zomboid con soporte de ZombieBuddy",
-    "longDescription": "Perfiles aislados, orden de carga, conflictos, Workshop y ZombieBuddy para Project Zomboid Build 42. No modifica el juego sin copia de seguridad.",
+    "shortDescription": "Project Zomboid Build 42 mod manager with ZombieBuddy support",
+    "longDescription": "Isolated profiles, load order, conflicts, Workshop, host world backups, and ZombieBuddy for Project Zomboid Build 42.",
     "category": "Game",
     "windows": {
       "webviewInstallMode": {
@@ -30,10 +30,10 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": [
-          "Spanish",
+          "Russian",
           "English"
         ],
-        "displayLanguageSelector": false
+        "displayLanguageSelector": true
       }
     },
     "resources": {
