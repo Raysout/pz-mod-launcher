@@ -312,6 +312,9 @@ fn pose(s: &std::rc::Rc<State>) {
     if arg("--vp").is_some() {
         s.ui.global::<Ws>().invoke_set_list_mode(3, "".into());
     }
+    if arg("--opt").is_some() {
+        s.ui.global::<Ws>().invoke_set_list_mode(4, "".into());
+    }
     if arg("--coop").is_some() {
         s.ui.global::<Profile>().invoke_open_coop();
     }

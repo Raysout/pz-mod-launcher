@@ -1868,5 +1868,8 @@
   "settings.gpu_discrete": "Дискретная (высокая производительность)",
   "settings.gpu_discrete_named": "Дискретная — {g}",
   "settings.gpu_integrated": "Встроенная (энергосбережение)",
-  "settings.gpu_integrated_named": "Встроенная — {g}"
+  "settings.gpu_integrated_named": "Встроенная — {g}",
+  "ws.optimization": "Оптимизация",
+  "ws.optimization_hint": "Поиск по FPS, performance, optimization, fast loading, stutter",
+  "ws.optimization_empty": "Модов по оптимизации для выбранного фильтра не найдено."
 }

@@ -7,7 +7,8 @@ use pzmm_app::{R, WorkshopCollection, WorkshopDetails, WorkshopItem};
 use pzmm_core::steamworks::{LocalState, Order, Query};
 use pzmm_core::viewpoint::{ModStatus, ViewpointCatalog};
 use pzmm_core::workshop_lists::{
-    BUILD_TAGS, MULTIPLAYER_TAG, SavedItem, TOPIC_GROUPS, WorkshopLists, requires_zombiebuddy,
+    BUILD_TAGS, MULTIPLAYER_TAG, OPTIMIZATION_QUERIES, SavedItem, TOPIC_GROUPS, WorkshopLists,
+    optimization_score, requires_zombiebuddy,
 };
 use slint::{ComponentHandle, Model, SharedString, StyledText};
 
@@ -78,6 +79,10 @@ struct Desk {
     list_mode: i32,
     active_col: Option<String>,
     zb_only: bool,
+    opt_items: Vec<WorkshopItem>,
+    opt_pending: usize,
+    opt_turn: u32,
+    opt_error: Option<String>,
     in_profile: HashSet<u64>,
     loading: bool,
     error: Option<String>,
@@ -111,6 +116,10 @@ impl Desk {
             list_mode: 0,
             active_col: None,
             zb_only: false,
+            opt_items: Vec::new(),
+            opt_pending: 0,
+            opt_turn: 0,
+            opt_error: None,
             in_profile: HashSet::new(),
             loading: false,
             error: None,
@@ -335,6 +344,162 @@ fn load(s: &Rc<State>) {
         }
         show(s);
     });
+}
+
+fn optimization_queries(d: &Desk) -> (Vec<Query>, Order) {
+    let t = &d.tabs[usize::from(d.collections)];
+    let mut tags: Vec<String> = Vec::new();
+    for b in BUILD_TAGS {
+        if t.tags.iter().any(|x| x == b) {
+            tags.push(b.into());
+            break;
+        }
+    }
+    if t.tags.iter().any(|x| x == MULTIPLAYER_TAG) {
+        tags.push(MULTIPLAYER_TAG.into());
+    }
+    let order = ORDERS[t.order];
+    let queries = OPTIMIZATION_QUERIES
+        .iter()
+        .map(|kw| Query {
+            text: (*kw).into(),
+            order,
+            tags: tags.clone(),
+            page: 1,
+            collections: false,
+        })
+        .collect();
+    (queries, order)
+}
+
+fn rebuild_optimization(s: &State, queries: &[Query], order: Order) {
+    let mut seen: HashMap<u64, (u32, WorkshopItem)> = HashMap::new();
+    STEAM.with_borrow(|x| {
+        for q in queries {
+            let Some(page) = x.pages.get(&steam::key(q)) else {
+                continue;
+            };
+            for item in &page.p.items {
+                if item.collection {
+                    continue;
+                }
+                let score = optimization_score(&item.title, &item.summary);
+                if score == 0 {
+                    continue;
+                }
+                seen.entry(item.id)
+                    .and_modify(|(best, _)| {
+                        if score > *best {
+                            *best = score;
+                        }
+                    })
+                    .or_insert_with(|| (score, item.clone()));
+            }
+        }
+    });
+    if seen.is_empty() && s.is_demo() {
+        DESK.with_borrow(|d| {
+            if let Some(page) = &d.page {
+                for item in &page.p.items {
+                    let score = optimization_score(&item.title, &item.summary);
+                    if score > 0 {
+                        seen.insert(item.id, (score, item.clone()));
+                    }
+                }
+            }
+        });
+    }
+    let mut ranked: Vec<(u32, WorkshopItem)> = seen.into_values().collect();
+    ranked.sort_by(|(sa, a), (sb, b)| match order {
+        Order::MostSubscribed => b
+            .subscribers
+            .cmp(&a.subscribers)
+            .then_with(|| sb.cmp(sa)),
+        Order::Recent => b.updated.cmp(&a.updated).then_with(|| sb.cmp(sa)),
+        Order::Votes => b
+            .votes_up
+            .cmp(&a.votes_up)
+            .then_with(|| b.subscribers.cmp(&a.subscribers)),
+        Order::Trend => sb
+            .cmp(sa)
+            .then_with(|| b.subscribers.cmp(&a.subscribers)),
+    });
+    let items: Vec<WorkshopItem> = ranked.into_iter().map(|(_, i)| i).collect();
+    DESK.with_borrow_mut(|d| {
+        for i in &items {
+            d.states.insert(i.id, i.state.clone());
+        }
+        d.opt_items = items;
+    });
+}
+
+fn load_optimization(s: &Rc<State>, force: bool) {
+    let (queries, order, turn) = DESK.with_borrow_mut(|d| {
+        d.opt_turn += 1;
+        d.opt_error = None;
+        let (queries, order) = optimization_queries(d);
+        (queries, order, d.opt_turn)
+    });
+    rebuild_optimization(s, &queries, order);
+    let to_fetch: Vec<Query> = queries
+        .iter()
+        .filter(|q| {
+            force
+                || STEAM.with_borrow(|x| {
+                    x.pages
+                        .get(&steam::key(q))
+                        .is_none_or(|p| steam::is_old(s, p.when))
+                })
+        })
+        .cloned()
+        .collect();
+    DESK.with_borrow_mut(|d| d.opt_pending = to_fetch.len());
+    show(s);
+
+    if to_fetch.is_empty() {
+        let first = DESK.with_borrow(|d| {
+            d.open()
+                .is_none()
+                .then(|| d.opt_items.first().map(|i| (i.id, i.collection)))
+                .flatten()
+        });
+        if let Some((id, col)) = first {
+            open(s, id, col, false);
+        }
+        return;
+    }
+
+    for q in to_fetch {
+        let queries_all = queries.clone();
+        steam::fetch(s, q, move |s, res| {
+            let active = DESK.with_borrow_mut(|d| {
+                if d.opt_turn != turn {
+                    return false;
+                }
+                d.opt_pending = d.opt_pending.saturating_sub(1);
+                if let Err(e) = &res
+                    && !s.is_demo()
+                {
+                    d.opt_error = Some(e.clone());
+                }
+                true
+            });
+            if !active {
+                return;
+            }
+            rebuild_optimization(s, &queries_all, order);
+            let first = DESK.with_borrow(|d| {
+                d.open()
+                    .is_none()
+                    .then(|| d.opt_items.first().map(|i| (i.id, i.collection)))
+                    .flatten()
+            });
+            show(s);
+            if let Some((id, col)) = first {
+                open(s, id, col, false);
+            }
+        });
+    }
 }
 
 fn open(s: &Rc<State>, id: u64, collection: bool, force: bool) {
@@ -1048,7 +1213,7 @@ pub fn show(s: &Rc<State>) {
                 .collect(),
             |m| ui.set_tags_on(m),
         );
-        ui.set_loading(d.loading);
+        ui.set_loading(d.loading || (d.list_mode == 4 && d.opt_pending > 0));
 
         let page = d.page.clone();
         let raw_source: Vec<WorkshopItem> = match d.list_mode {
@@ -1069,6 +1234,7 @@ pub fn show(s: &Rc<State>) {
                         .collect()
                 })
                 .unwrap_or_default(),
+            4 => d.opt_items.clone(),
             _ => page
                 .as_ref()
                 .map(|p| p.p.items.clone())
@@ -1114,7 +1280,12 @@ pub fn show(s: &Rc<State>) {
         ui.set_state(if d.list_mode == 0 && d.error.is_some() {
             ui.set_error(texts::error(d.error.as_deref().unwrap_or_default(), &l).into());
             1
-        } else if d.list_mode == 0 && (page.is_none() || d.loading && d.visible.is_empty()) {
+        } else if d.list_mode == 4 && d.opt_items.is_empty() && d.opt_pending == 0 && d.opt_error.is_some() {
+            ui.set_error(texts::error(d.opt_error.as_deref().unwrap_or_default(), &l).into());
+            1
+        } else if (d.list_mode == 0 && (page.is_none() || d.loading && d.visible.is_empty()))
+            || (d.list_mode == 4 && d.opt_pending > 0 && d.visible.is_empty())
+        {
             2
         } else if d.visible.is_empty() {
             ui.set_nothing(
@@ -1122,6 +1293,8 @@ pub fn show(s: &Rc<State>) {
                     s.t("ws.favorites_empty")
                 } else if d.list_mode == 2 {
                     s.t("ws.col_empty")
+                } else if d.list_mode == 4 {
+                    s.t("ws.optimization_empty")
                 } else if d.zb_only {
                     s.t("ws.zb_empty")
                 } else if t.searched.is_empty() {
@@ -1607,7 +1780,13 @@ pub fn connect(s: &Rc<State>) {
     }
     on!(ui, on_entered, |s| enter(&s));
     ui.on_gone(leave);
-    on!(ui, on_reload, |s| load(&s));
+    on!(ui, on_reload, |s| {
+        if DESK.with_borrow(|d| d.list_mode == 4) {
+            load_optimization(&s, true);
+        } else {
+            load(&s);
+        }
+    });
     on!(
         ui,
         on_open_item,
@@ -1629,8 +1808,23 @@ pub fn connect(s: &Rc<State>) {
     });
     on!(ui, on_search, |s| edit(&s, |t| (t.page, t.searched) =
         (1, t.text.trim().to_string())));
-    on!(ui, on_pick_order, |s, i| edit(&s, |t| (t.order, t.page) =
-        (i as usize, 1)));
+    on!(ui, on_pick_order, |s, i| {
+        let is_opt = DESK.with_borrow_mut(|d| {
+            let t = d.tab();
+            t.order = i as usize;
+            t.page = 1;
+            d.list_mode == 4
+        });
+        if is_opt {
+            load_optimization(&s, false);
+        } else {
+            DESK.with_borrow_mut(|d| {
+                d.list_mode = 0;
+                d.active_col = None;
+            });
+            load(&s);
+        }
+    });
     on!(ui, on_toggle_tag, |s, tag| edit(&s, |t| {
         if t.tags.iter().any(|x| *x == tag.as_str()) {
             t.tags.retain(|x| *x != tag.as_str());
@@ -1649,28 +1843,58 @@ pub fn connect(s: &Rc<State>) {
             d.active_col = (mode == 2 && !col_id.is_empty()).then(|| col_id.into());
         });
         s.ui.global::<Ws>().set_top(0.0);
-        show(&s);
-    });
-    on!(ui, on_set_build_filter, |s, idx| edit(&s, |t| {
-        t.tags.retain(|x| !BUILD_TAGS.contains(&x.as_str()));
-        if let Some(tag) = match idx {
-            1 => Some("Build 42"),
-            2 => Some("Build 41"),
-            3 => Some("Build 40"),
-            _ => None,
-        } {
-            t.tags.insert(0, tag.into());
-        }
-        t.page = 1;
-    }));
-    on!(ui, on_toggle_mp, |s| edit(&s, |t| {
-        if t.tags.iter().any(|x| x == MULTIPLAYER_TAG) {
-            t.tags.retain(|x| x != MULTIPLAYER_TAG);
+        if mode == 4 {
+            load_optimization(&s, false);
         } else {
-            t.tags.push(MULTIPLAYER_TAG.into());
+            show(&s);
         }
-        t.page = 1;
-    }));
+    });
+    on!(ui, on_set_build_filter, |s, idx| {
+        let is_opt = DESK.with_borrow_mut(|d| {
+            let t = d.tab();
+            t.tags.retain(|x| !BUILD_TAGS.contains(&x.as_str()));
+            if let Some(tag) = match idx {
+                1 => Some("Build 42"),
+                2 => Some("Build 41"),
+                3 => Some("Build 40"),
+                _ => None,
+            } {
+                t.tags.insert(0, tag.into());
+            }
+            t.page = 1;
+            d.list_mode == 4
+        });
+        if is_opt {
+            load_optimization(&s, false);
+        } else {
+            DESK.with_borrow_mut(|d| {
+                d.list_mode = 0;
+                d.active_col = None;
+            });
+            load(&s);
+        }
+    });
+    on!(ui, on_toggle_mp, |s| {
+        let is_opt = DESK.with_borrow_mut(|d| {
+            let t = d.tab();
+            if t.tags.iter().any(|x| x == MULTIPLAYER_TAG) {
+                t.tags.retain(|x| x != MULTIPLAYER_TAG);
+            } else {
+                t.tags.push(MULTIPLAYER_TAG.into());
+            }
+            t.page = 1;
+            d.list_mode == 4
+        });
+        if is_opt {
+            load_optimization(&s, false);
+        } else {
+            DESK.with_borrow_mut(|d| {
+                d.list_mode = 0;
+                d.active_col = None;
+            });
+            load(&s);
+        }
+    });
     on!(ui, on_toggle_zb, |s| {
         DESK.with_borrow_mut(|d| d.zb_only = !d.zb_only);
         s.ui.global::<Ws>().set_top(0.0);

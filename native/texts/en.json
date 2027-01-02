@@ -1782,5 +1782,8 @@
   "settings.gpu_discrete": "Discrete GPU (high performance)",
   "settings.gpu_discrete_named": "Discrete — {g}",
   "settings.gpu_integrated": "Integrated GPU (power saving)",
-  "settings.gpu_integrated_named": "Integrated — {g}"
+  "settings.gpu_integrated_named": "Integrated — {g}",
+  "ws.optimization": "Optimization",
+  "ws.optimization_hint": "Combined search: FPS, performance, optimization, fast loading, stutter",
+  "ws.optimization_empty": "No optimization mods matched the current filters."
 }

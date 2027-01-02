@@ -143,6 +143,115 @@ pub fn requires_zombiebuddy(id: u64, children: &[u64]) -> bool {
 pub const BUILD_TAGS: [&str; 3] = ["Build 42", "Build 41", "Build 40"];
 pub const MULTIPLAYER_TAG: &str = "Multiplayer";
 
+/// Steam Workshop search queries combined to populate the curated "Optimization" category,
+/// since Project Zomboid's Steam Workshop has no built-in Optimization/Performance tag.
+pub const OPTIMIZATION_QUERIES: [&str; 5] = [
+    "FPS",
+    "performance",
+    "optimization",
+    "fast loading",
+    "stutter",
+];
+
+const OPT_STRONG_TERMS: &[&str] = &[
+    "betterfps",
+    "better fps",
+    "fps boost",
+    "fps fix",
+    "more fps",
+    "high fps",
+    "performance",
+    "optimiz",
+    "optimis",
+    "fast load",
+    "faster load",
+    "loading time",
+    "stutter",
+    "anti-lag",
+    "antilag",
+    "lag fix",
+    "reduce lag",
+    "less lag",
+    "no lag",
+    "memory leak",
+    "low end",
+    "potato pc",
+    "frame rate",
+    "framerate",
+    "оптимиз",
+    "производительн",
+];
+
+const OPT_SOFT_TERMS: &[&str] = &[
+    "fps",
+    "lag",
+    "freeze",
+    "ram",
+    "memory",
+    "culling",
+    "cleanup",
+    "decal",
+    "corpse",
+    "lightweight",
+    "boost",
+    "cache",
+    "render",
+];
+
+const OPT_FALSE_POSITIVES: &[&str] = &[
+    "first person shooter",
+    "first-person shooter",
+    "fps weapon",
+    "fps gun",
+    "fps pack",
+    "fps skin",
+];
+
+/// Scores how relevant a Workshop item is to performance/optimization (0 = unrelated).
+pub fn optimization_score(title: &str, summary: &str) -> u32 {
+    let t = title.to_ascii_lowercase();
+    let s = summary.to_ascii_lowercase();
+    if OPT_FALSE_POSITIVES.iter().any(|fp| t.contains(fp))
+        && !OPT_STRONG_TERMS.iter().any(|k| t.contains(k))
+    {
+        return 0;
+    }
+
+    let mut score = 0u32;
+    for kw in OPT_STRONG_TERMS {
+        if t.contains(kw) {
+            score += 10;
+        } else if s.contains(kw) {
+            score += 4;
+        }
+    }
+    for kw in OPT_SOFT_TERMS {
+        if contains_word(&t, kw) {
+            score += 6;
+        } else if contains_word(&s, kw) {
+            score += 2;
+        }
+    }
+    score
+}
+
+fn contains_word(hay: &str, needle: &str) -> bool {
+    let bytes = hay.as_bytes();
+    let nlen = needle.len();
+    let mut start = 0;
+    while let Some(rel) = hay[start..].find(needle) {
+        let idx = start + rel;
+        let left_ok = idx == 0 || !bytes[idx - 1].is_ascii_alphanumeric();
+        let right_ok =
+            idx + nlen >= bytes.len() || !bytes[idx + nlen].is_ascii_alphanumeric();
+        if left_ok && right_ok {
+            return true;
+        }
+        start = idx + nlen;
+    }
+    false
+}
+
 pub struct TagGroup {
     pub key: &'static str,
     pub tags: &'static [&'static str],
@@ -262,5 +371,18 @@ mod tests {
         assert!(lists.collections.is_empty());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn optimization_score_matches_perf_mods_and_rejects_unrelated() {
+        assert!(optimization_score("ZBBetterFPS", "Improves chunk rendering FPS") >= 10);
+        assert!(optimization_score("Fast Loading", "Cuts mod startup loading time") >= 10);
+        assert!(optimization_score("Performance Boost & Stutter Fix", "") >= 20);
+        assert!(optimization_score("Rain Wash Cleanup", "Reduces lag and cleans blood decals") > 0);
+        assert_eq!(optimization_score("Tactical Rifle Pack", "Adds 15 military firearms"), 0);
+        assert_eq!(
+            optimization_score("FPS Weapon Skins", "First person shooter weapon textures"),
+            0
+        );
     }
 }

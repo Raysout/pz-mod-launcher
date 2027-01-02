@@ -1782,5 +1782,8 @@
   "settings.gpu_discrete": "Dedicada (alto rendimiento)",
   "settings.gpu_discrete_named": "Dedicada — {g}",
   "settings.gpu_integrated": "Integrada (ahorro de energía)",
-  "settings.gpu_integrated_named": "Integrada — {g}"
+  "settings.gpu_integrated_named": "Integrada — {g}",
+  "ws.optimization": "Optimización",
+  "ws.optimization_hint": "Búsqueda combinada: FPS, performance, optimization, fast loading, stutter",
+  "ws.optimization_empty": "No se encontraron mods de optimización con estos filtros."
 }

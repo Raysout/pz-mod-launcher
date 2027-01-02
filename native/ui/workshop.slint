@@ -206,6 +206,7 @@ component CatSidebar inherits Rectangle {
             T { text: Tr.t("ws.my_lists"); size: 11px; weight: 600; tone: Theme.c.ink_3; }
             SideNavBtn { label: Tr.t("ws.all_workshop"); on: Ws.list-mode == 0; icon: @image-url("icons/store-1_75.svg"); clicked => { Ws.set-list-mode(0, ""); } }
             SideNavBtn { label: Tr.t("vp.title"); on: Ws.list-mode == 3; icon: @image-url("icons/compass-1_75.svg"); clicked => { Ws.set-list-mode(3, ""); } }
+            SideNavBtn { label: Tr.t("ws.optimization"); on: Ws.list-mode == 4; icon: @image-url("icons/gauge-1_75.svg"); clicked => { Ws.set-list-mode(4, ""); } }
             SideNavBtn { label: Tr.t("ws.favorites"); count: Ws.fav-count > 0 ? Ws.fav-count : ""; on: Ws.list-mode == 1; icon: @image-url("icons/star-1_75.svg"); clicked => { Ws.set-list-mode(1, ""); } }
             for c in Ws.local-cols : Rectangle { height: 28px; vertical-stretch: 0;
                 col-btn := Press { x: 0; y: 0; width: parent.width - 22px; height: 28px; name: c.name; clicked => { Ws.set-list-mode(2, c.id); }
@@ -347,7 +348,7 @@ component Main inherits Rectangle {
                 tools := FlexboxLayout { width: parent.width; height: self.preferred-height; spacing: 8px; alignment: stretch; cross-axis-alignment: center; cross-axis-line-alignment: start;
                     Act { icon: @image-url("icons/list-1_75.svg"); text: Tr.t("ws.categories"); on: root.cats-visible; clicked => { Ws.show-cats = !Ws.show-cats; } }
                     Search { width: root.narrow ? 180px : 220px; placeholder: Tr.t(Ws.collections ? "ws.search_col" : "lib.search"); name: Tr.t(Ws.collections ? "ws.search_col" : "ws.search"); text <=> Ws.text; changed-text => { Ws.written(); } accepted => { Ws.search(); } }
-                    if Ws.list-mode == 0 : order := Select { width: self.preferred-width; name: Tr.t("ws.order"); enabled: !Ws.searched; options: [Tr.t("ws.o.trend"), Tr.t("ws.o.most_subscribed"), Tr.t("ws.o.recent"), Tr.t("ws.o.votes")]; current: Ws.order; picked(i) => { Ws.pick-order(i); } }
+                    if Ws.list-mode == 0 || Ws.list-mode == 4 : order := Select { width: self.preferred-width; name: Tr.t("ws.order"); enabled: Ws.list-mode == 4 || !Ws.searched; options: [Tr.t("ws.o.trend"), Tr.t("ws.o.most_subscribed"), Tr.t("ws.o.recent"), Tr.t("ws.o.votes")]; current: Ws.order; picked(i) => { Ws.pick-order(i); } }
                     if Ws.list-mode == 0 : TagsMenu { }
                     Rectangle { horizontal-stretch: 1; min-width: 62px; preferred-width: 62px; height: 28px;
                         modes := Rectangle { x: parent.width - 62px; width: 62px; height: 28px; Mode { x: 1px; y: 1px; icon: @image-url("icons/list-1_75.svg"); name: Tr.t("ws.view_list"); on: !Ws.grid; clicked => { Ws.set-grid-view(false); } } Mode { x: 31px; y: 1px; icon: @image-url("icons/layout-grid-1_75.svg"); name: Tr.t("ws.view_grid"); on: Ws.grid; clicked => { Ws.set-grid-view(true); } Line { x: 0; y: 0; width: Theme.hair; height: 26px; tone: Theme.c.line_strong; } }
@@ -367,6 +368,16 @@ component Main inherits Rectangle {
                     if Ws.tags-and : Rectangle { width: tand.natural; height: 24px; tand := Ink { y: (24px - self.height) / 2; width: self.natural; text: Tr.t("ws.tags_and_label"); size: 11.5px; weight: 600; tone: Theme.c.ink_3; } }
                     for t in Ws.tags : Chip { text: t; clicked => { Ws.toggle-tag(t); } }
                     if Ws.tags.length > 0 : FilterPill { text: Tr.t("ws.clear_short"); on: false; clicked => { Ws.clear-tags(); } }
+                }
+                if Ws.list-mode == 4 : FlexboxLayout { width: parent.width; height: self.preferred-height; spacing: 6px; alignment: start; cross-axis-alignment: center; cross-axis-line-alignment: start;
+                    FilterPill { text: Tr.t("ws.build_all"); on: Ws.build-filter == 0; clicked => { Ws.set-build-filter(0); } }
+                    FilterPill { text: "B42"; on: Ws.build-filter == 1; clicked => { Ws.set-build-filter(1); } }
+                    FilterPill { text: "B41"; on: Ws.build-filter == 2; clicked => { Ws.set-build-filter(2); } }
+                    FilterPill { text: "B40"; on: Ws.build-filter == 3; clicked => { Ws.set-build-filter(3); } }
+                    FilterPill { text: "Multiplayer"; on: Ws.mp-filter; clicked => { Ws.toggle-mp(); } }
+                    FilterPill { text: "ZombieBuddy"; tip: Tr.t("ws.zb_filter_tip"); on: Ws.zb-filter; active-fg: Theme.c.warn; active-bg: Theme.c.warn_soft; clicked => { Ws.toggle-zb(); } }
+                    if Ws.zb-filter && Ws.zb-note != "" : Rectangle { width: zbn2.natural; height: 24px; zbn2 := Ink { y: (24px - self.height) / 2; width: self.natural; text: Ws.zb-note; size: 11.5px; tone: Theme.c.warn; } }
+                    Rectangle { width: opth.natural; height: 24px; opth := Ink { y: (24px - self.height) / 2; width: self.natural; text: Tr.t("ws.optimization_hint"); size: 11.5px; tone: Theme.c.ink_3; } }
                 }
                 if Ws.list-mode == 1 || Ws.list-mode == 2 : HorizontalLayout { spacing: 8px; alignment: start;
                     FilterPill { text: "ZombieBuddy"; tip: Tr.t("ws.zb_filter_tip"); on: Ws.zb-filter; active-fg: Theme.c.warn; active-bg: Theme.c.warn_soft; clicked => { Ws.toggle-zb(); } }
