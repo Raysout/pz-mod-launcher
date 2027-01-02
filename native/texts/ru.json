@@ -1871,5 +1871,9 @@
   "settings.gpu_integrated_named": "Встроенная — {g}",
   "ws.optimization": "Оптимизация",
   "ws.optimization_hint": "Поиск по FPS, performance, optimization, fast loading, stutter",
-  "ws.optimization_empty": "Модов по оптимизации для выбранного фильтра не найдено."
+  "ws.optimization_empty": "Модов по оптимизации для выбранного фильтра не найдено.",
+  "settings.jvm_extra": "Аргументы JVM",
+  "settings.jvm_extra_ph": "-javaagent:pzo.jar -XX:+UseZGC",
+  "settings.jvm_extra_help": "Любые аргументы Java-машины (передаются до запуска игры). Поддерживаются кавычки для путей с пробелами.",
+  "settings.keep_json_jvm": "Сохранять сторонние JVM-аргументы из ProjectZomboid64.json (например, PZO)"
 }

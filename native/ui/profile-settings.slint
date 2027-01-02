@@ -2,7 +2,7 @@ import { Theme, Tr } from "theme.slint";
 import { T, Ink, Mid, Left, Btn, Check, Field, Select, Ask, Fluid } from "base.slint";
 import { Profile } from "profile.slint";
 
-export struct ProfileDraft { name: string, xmx: string, gpu: int, extra: string, zb: int, policy: int, meter: int, memory: bool, probe: bool }
+export struct ProfileDraft { name: string, xmx: string, gpu: int, jvm-extra: string, keep-json-jvm: bool, extra: string, zb: int, policy: int, meter: int, memory: bool, probe: bool }
 export global ProfileForm {
     in-out property <ProfileDraft> draft; in property <ProfileDraft> stored; in property <[string]> gpus; in property <[string]> meters; in property <bool> java-meter; in property <bool> saved; in property <string> advice; in property <string> advice-why; in property <string> advice-use; in property <string> advice-xmx; in property <string> delete-ask; in-out property <length> top;
     callback save(); callback pick-meter(int); callback duplicate(); callback delete();
@@ -34,6 +34,12 @@ export component ProfileSettingsTab inherits Rectangle {
                         if ProfileForm.draft.xmx != ProfileForm.advice-xmx : Mid { Btn { text: ProfileForm.advice-use; clicked => { ProfileForm.draft.xmx = ProfileForm.advice-xmx; } } } }
                     T { width: root.room; text: ProfileForm.advice-why; size: 12.5px; wrap: true; tone: Theme.c.ink_2; } } }
             Item { tag: Tr.t("settings.gpu_tag"); help: Tr.t("settings.gpu_help"); room: root.room; Select { width: root.room; name: Tr.t("settings.gpu_tag"); options: ProfileForm.gpus; current: ProfileForm.draft.gpu; picked(i) => { ProfileForm.draft.gpu = i; } } }
+            Item { tag: Tr.t("settings.jvm_extra"); help: Tr.t("settings.jvm_extra_help"); room: root.room;
+                Field { width: root.room; mono: true; size: 11.5px; placeholder: Tr.t("settings.jvm_extra_ph"); name: Tr.t("settings.jvm_extra"); text <=> ProfileForm.draft.jvm-extra; accepted => { ProfileForm.save(); } }
+                VerticalLayout { padding-top: 4px;
+                    Tick { room: root.room; text: Tr.t("settings.keep_json_jvm"); on: ProfileForm.draft.keep-json-jvm; toggled(v) => { ProfileForm.draft.keep-json-jvm = v; } }
+                }
+            }
             Item { tag: Tr.t("settings.extra"); help: Tr.t("settings.extra_help"); room: root.room; Field { width: root.room; mono: true; size: 11.5px; name: Tr.t("settings.extra"); text <=> ProfileForm.draft.extra; accepted => { ProfileForm.save(); } } }
             Item { tag: Tr.t("settings.zb_use"); room: root.room; Select { width: root.room; name: Tr.t("settings.zb_use"); options: [Tr.t("settings.zb_auto"), Tr.t("settings.zb_yes"), Tr.t("settings.zb_no")]; current: ProfileForm.draft.zb; picked(i) => { ProfileForm.draft.zb = i; } } }
             Item { tag: Tr.t("settings.policy"); room: root.room; Select { width: root.room; name: Tr.t("settings.policy"); options: [Tr.t("settings.prompt"), Tr.t("settings.deny-new"), Tr.t("settings.allow-all")]; current: ProfileForm.draft.policy; picked(i) => { ProfileForm.draft.policy = i; } } }

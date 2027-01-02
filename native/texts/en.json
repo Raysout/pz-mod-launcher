@@ -1785,5 +1785,9 @@
   "settings.gpu_integrated_named": "Integrated — {g}",
   "ws.optimization": "Optimization",
   "ws.optimization_hint": "Combined search: FPS, performance, optimization, fast loading, stutter",
-  "ws.optimization_empty": "No optimization mods matched the current filters."
+  "ws.optimization_empty": "No optimization mods matched the current filters.",
+  "settings.jvm_extra": "JVM arguments",
+  "settings.jvm_extra_ph": "-javaagent:pzo.jar -XX:+UseZGC",
+  "settings.jvm_extra_help": "Any JVM flags passed before the game starts. Supports quotes for paths with spaces.",
+  "settings.keep_json_jvm": "Keep third-party JVM arguments from ProjectZomboid64.json (e.g. PZO)"
 }

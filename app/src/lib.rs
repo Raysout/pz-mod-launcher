@@ -1179,20 +1179,13 @@ pub fn profile_settings(id: String, settings: ProfileSettings) -> R<()> {
         if !xmx.is_empty() && !profiles::is_valid_xmx(xmx) {
             return Err("memoria no válida: usa un tamaño como 8g o 3072m".into());
         }
-        let extra: Vec<String> = settings
-            .game_extra
-            .split_whitespace()
-            .map(str::to_string)
-            .collect();
-        if let Some(a) = extra
-            .iter()
-            .find(|a| pzmm_core::launch::is_dangerous_arg(a))
-        {
-            return Err(format!("opción de arranque no permitida: {a}"));
-        }
+        let jvm_extra = pzmm_core::launch::split_args(&settings.jvm_extra);
+        let extra = pzmm_core::launch::split_args(&settings.game_extra);
         let gpu = pzmm_core::gpu::GpuPreference::parse(&settings.gpu)
             .ok_or("opción de tarjeta gráfica no válida")?;
         p.launch.xmx = xmx.to_string();
+        p.launch.jvm_extra = jvm_extra;
+        p.launch.keep_json_jvm = settings.keep_json_jvm;
         p.launch.game_extra = extra;
         p.zombiebuddy.policy = settings.policy;
         p.zombiebuddy.usage = settings.use_zb;

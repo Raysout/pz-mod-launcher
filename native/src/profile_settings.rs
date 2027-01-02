@@ -50,7 +50,7 @@ fn over(draft: ProfileDraft, before: &ProfileDraft, now: &ProfileDraft) -> Profi
             ProfileDraft { $($f: if draft.$f == before.$f { now.$f.clone() } else { draft.$f }),* }
         };
     }
-    each!(name, xmx, gpu, extra, zb, policy, meter, memory, probe)
+    each!(name, xmx, gpu, jvm_extra, keep_json_jvm, extra, zb, policy, meter, memory, probe)
 }
 
 pub fn save_first(s: &Rc<State>, then: impl FnOnce(&Rc<State>) + Send + 'static) {
@@ -152,6 +152,8 @@ pub fn show(s: &Rc<State>, entered: bool) {
         name: v.name.as_str().into(),
         xmx: x.xmx.as_str().into(),
         gpu: at(&GPUS, &x.gpu),
+        jvm_extra: x.jvm_extra.as_str().into(),
+        keep_json_jvm: x.keep_json_jvm,
         extra: x.game_extra.as_str().into(),
         zb: at(&ZB_USES, &x.use_zb),
         policy: at(&POLICIES, &x.policy),
@@ -187,6 +189,8 @@ fn save(s: &Rc<State>, d: ProfileDraft, then: impl FnOnce(&Rc<State>) + Send + '
         .and_then(|i| METERS.with_borrow(|m| m.get(i).map(|x| x.0)));
     let settings = ProfileSettings {
         xmx: d.xmx.into(),
+        jvm_extra: d.jvm_extra.into(),
+        keep_json_jvm: d.keep_json_jvm,
         game_extra: d.extra.into(),
         policy: POLICIES[d.policy as usize].into(),
         use_zb: ZB_USES[d.zb as usize].into(),

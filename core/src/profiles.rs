@@ -55,6 +55,8 @@ pub struct LaunchSettings {
     pub meter_memory: bool,
     #[serde(default, skip_serializing_if = "crate::gpu::GpuPreference::is_auto")]
     pub gpu: crate::gpu::GpuPreference,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_json_jvm: bool,
 }
 
 fn modfolders_default() -> Vec<String> {
@@ -95,6 +97,7 @@ impl LaunchSettings {
                 meter: None,
                 meter_memory: false,
                 gpu: crate::gpu::GpuPreference::Auto,
+                keep_json_jvm: false,
             },
             ignored,
         )
@@ -128,6 +131,7 @@ impl Default for LaunchSettings {
             meter: None,
             meter_memory: false,
             gpu: crate::gpu::GpuPreference::Auto,
+            keep_json_jvm: false,
         }
     }
 }

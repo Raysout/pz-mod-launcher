@@ -125,6 +125,10 @@ impl ProfileSummary {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ProfileSettings {
     pub xmx: String,
+    #[serde(default)]
+    pub jvm_extra: String,
+    #[serde(default)]
+    pub keep_json_jvm: bool,
     pub game_extra: String,
     pub policy: String,
     pub use_zb: String,
@@ -332,7 +336,9 @@ impl ProfileView {
             edges,
             settings: ProfileSettings {
                 xmx: p.launch.xmx.clone(),
-                game_extra: p.launch.game_extra.join(" "),
+                jvm_extra: pzmm_core::launch::join_args(&p.launch.jvm_extra),
+                keep_json_jvm: p.launch.keep_json_jvm,
+                game_extra: pzmm_core::launch::join_args(&p.launch.game_extra),
                 policy: p.zombiebuddy.policy.clone(),
                 use_zb: p.zombiebuddy.usage.clone(),
                 probe: p.launch.probe,

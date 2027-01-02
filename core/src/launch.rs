@@ -127,9 +127,16 @@ pub fn build(
             agent_arg("-agentlib:zbNative".into(), o)
         });
     }
+    let skip_json_arg = |a: &str| {
+        if profile.launch.keep_json_jvm {
+            zb.is_some() && is_zb_arg(a)
+        } else {
+            game::foreign_arg(a)
+        }
+    };
     let xmx = profile.launch.xmx.trim();
     for a in &launcher.vm_args {
-        if game::foreign_arg(a) {
+        if skip_json_arg(a) {
             continue;
         }
         if !xmx.is_empty() && a.starts_with("-Xmx") {
@@ -146,17 +153,10 @@ pub fn build(
         args.extend(
             args_windows(&launcher.per_windows, &so)
                 .into_iter()
-                .filter(|a| !game::foreign_arg(a)),
+                .filter(|a| !skip_json_arg(a)),
         );
     }
-    args.extend(
-        profile
-            .launch
-            .jvm_extra
-            .iter()
-            .filter(|a| !is_dangerous_arg(a))
-            .cloned(),
-    );
+    args.extend(profile.launch.jvm_extra.iter().cloned());
     args.push(format!(
         "-XX:ErrorFile={}",
         cache.join(CRASH_FILE_PATTERN).display()
@@ -169,14 +169,7 @@ pub fn build(
         args.push("-modfolders".into());
         args.push(profile.launch.modfolders.join(","));
     }
-    args.extend(
-        profile
-            .launch
-            .game_extra
-            .iter()
-            .filter(|a| !is_dangerous_arg(a))
-            .cloned(),
-    );
+    args.extend(profile.launch.game_extra.iter().cloned());
     let mut env = if native {
         native_env(&game.folder, |k| std::env::var(k).ok())
     } else {
@@ -253,14 +246,7 @@ fn steam_line(
     if !xmx.is_empty() {
         jvm.push(format!("-Xmx{xmx}"));
     }
-    jvm.extend(
-        profile
-            .launch
-            .jvm_extra
-            .iter()
-            .filter(|a| !is_dangerous_arg(a))
-            .cloned(),
-    );
+    jvm.extend(profile.launch.jvm_extra.iter().cloned());
     jvm.push(format!(
         "-XX:ErrorFile={}",
         path(&cache.join(CRASH_FILE_PATTERN))
@@ -270,14 +256,7 @@ fn steam_line(
         play.push("-modfolders".into());
         play.push(profile.launch.modfolders.join(","));
     }
-    play.extend(
-        profile
-            .launch
-            .game_extra
-            .iter()
-            .filter(|a| !is_dangerous_arg(a))
-            .cloned(),
-    );
+    play.extend(profile.launch.game_extra.iter().cloned());
     let quote = |a: &String| {
         if a.contains([' ', '"']) {
             format!("\"{}\"", a.replace('"', ""))
@@ -356,6 +335,64 @@ fn native_env(folder: &Path, current: impl Fn(&str) -> Option<String>) -> Vec<(S
         ),
         ("XMODIFIERS".into(), String::new()),
     ]
+}
+
+pub fn is_zb_arg(a: &str) -> bool {
+    let low = a.trim().to_ascii_lowercase();
+    low.starts_with("-agentlib:zbnative")
+        || (low.starts_with("-javaagent:") && low.contains("zombiebuddy"))
+}
+
+/// Splits a command-line string into individual arguments, respecting double and single
+/// quotes so paths with spaces (e.g. `-javaagent:"C:\Program Files\...\pzo.jar"`) stay intact.
+pub fn split_args(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut in_token = false;
+
+    for ch in input.chars() {
+        match quote {
+            Some(q) if ch == q => {
+                quote = None;
+            }
+            Some(_) => {
+                cur.push(ch);
+            }
+            None if ch == '"' || ch == '\'' => {
+                quote = Some(ch);
+                in_token = true;
+            }
+            None if ch.is_whitespace() => {
+                if in_token {
+                    out.push(std::mem::take(&mut cur));
+                    in_token = false;
+                }
+            }
+            None => {
+                cur.push(ch);
+                in_token = true;
+            }
+        }
+    }
+    if in_token {
+        out.push(cur);
+    }
+    out
+}
+
+/// Formats an argument slice back into a single editable line, quoting args that contain whitespace.
+pub fn join_args(args: &[String]) -> String {
+    args.iter()
+        .map(|a| {
+            if a.chars().any(char::is_whitespace) && !a.contains('"') {
+                format!("\"{a}\"")
+            } else {
+                a.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn is_dangerous_arg(a: &str) -> bool {
@@ -545,4 +582,35 @@ pub fn read_console(text: &str) -> ConsoleReport {
         }
     }
     inf
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_and_join_args_preserve_quoted_paths_with_spaces() {
+        let input = r#"-javaagent:"C:\Program Files\Steam\PZO\pzo.jar" -Dpzopt.enabled=true -XX:+UseZGC"#;
+        let parts = split_args(input);
+        assert_eq!(
+            parts,
+            vec![
+                r"-javaagent:C:\Program Files\Steam\PZO\pzo.jar",
+                "-Dpzopt.enabled=true",
+                "-XX:+UseZGC",
+            ]
+        );
+        let round_tripped = split_args(&join_args(&parts));
+        assert_eq!(round_tripped, parts);
+    }
+
+    #[test]
+    fn is_zb_arg_matches_only_zombiebuddy_not_pzo() {
+        assert!(is_zb_arg("-agentlib:zbNative"));
+        assert!(is_zb_arg("-agentlib:zbNative=policy=prompt"));
+        assert!(is_zb_arg("-javaagent:/opt/pz/ZombieBuddy.jar"));
+        assert!(!is_zb_arg("-javaagent:pzo.jar"));
+        assert!(!is_zb_arg("-Dpzopt.mode=fast"));
+        assert!(!is_zb_arg("-XX:AOTCache=pzo.aot"));
+    }
 }
