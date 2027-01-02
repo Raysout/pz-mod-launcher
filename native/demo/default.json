@@ -2253,7 +2253,16 @@
               "installed": "2.3.4"
             }
           }
-        ]
+        ],
+        "gpu": "discrete",
+        "gpus": {
+          "discrete": "NVIDIA GeForce RTX 2060",
+          "integrated": "Intel(R) UHD Graphics",
+          "all": [
+            "NVIDIA GeForce RTX 2060",
+            "Intel(R) UHD Graphics"
+          ]
+        }
       },
       "counts": {
         "active": 21,
@@ -3197,7 +3206,16 @@
               "installed": "2.3.4"
             }
           }
-        ]
+        ],
+        "gpu": "discrete",
+        "gpus": {
+          "discrete": "NVIDIA GeForce RTX 2060",
+          "integrated": "Intel(R) UHD Graphics",
+          "all": [
+            "NVIDIA GeForce RTX 2060",
+            "Intel(R) UHD Graphics"
+          ]
+        }
       },
       "counts": {
         "active": 0,
@@ -4889,7 +4907,16 @@
               "installed": "2.3.4"
             }
           }
-        ]
+        ],
+        "gpu": "discrete",
+        "gpus": {
+          "discrete": "NVIDIA GeForce RTX 2060",
+          "integrated": "Intel(R) UHD Graphics",
+          "all": [
+            "NVIDIA GeForce RTX 2060",
+            "Intel(R) UHD Graphics"
+          ]
+        }
       },
       "counts": {
         "active": 21,

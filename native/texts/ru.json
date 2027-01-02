@@ -1861,5 +1861,12 @@
   "home.cat_items": "Предметы",
   "home.cat_collections": "Коллекции",
   "home.viewpoint_btn": "★ Viewpoint + MP",
-  "home.cat_empty": "В этой категории пока нет доступных модов."
+  "home.cat_empty": "В этой категории пока нет доступных модов.",
+  "settings.gpu_tag": "Видеокарта",
+  "settings.gpu_help": "Задаёт видеокарту для jre64\\bin\\java.exe в параметрах графики Windows перед запуском игры.",
+  "settings.gpu_auto": "Авто (по умолчанию Windows)",
+  "settings.gpu_discrete": "Дискретная (высокая производительность)",
+  "settings.gpu_discrete_named": "Дискретная — {g}",
+  "settings.gpu_integrated": "Встроенная (энергосбережение)",
+  "settings.gpu_integrated_named": "Встроенная — {g}"
 }

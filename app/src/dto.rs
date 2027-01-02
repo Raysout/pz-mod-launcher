@@ -138,6 +138,10 @@ pub struct ProfileSettings {
     pub meter_options: Vec<MeterOption>,
     #[serde(default)]
     pub memory: Option<pzmm_core::memory::Advice>,
+    #[serde(default)]
+    pub gpu: String,
+    #[serde(default)]
+    pub gpus: pzmm_core::gpu::DetectedGpus,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -336,6 +340,8 @@ impl ProfileView {
                 meter_memory: p.launch.meter_memory,
                 meter_options: Vec::new(),
                 memory: None,
+                gpu: p.launch.gpu.as_str().to_string(),
+                gpus: pzmm_core::gpu::detect(),
             },
         }
     }

@@ -1190,6 +1190,8 @@ pub fn profile_settings(id: String, settings: ProfileSettings) -> R<()> {
         {
             return Err(format!("opción de arranque no permitida: {a}"));
         }
+        let gpu = pzmm_core::gpu::GpuPreference::parse(&settings.gpu)
+            .ok_or("opción de tarjeta gráfica no válida")?;
         p.launch.xmx = xmx.to_string();
         p.launch.game_extra = extra;
         p.zombiebuddy.policy = settings.policy;
@@ -1197,6 +1199,7 @@ pub fn profile_settings(id: String, settings: ProfileSettings) -> R<()> {
         p.launch.probe = settings.probe;
         p.launch.meter = settings.meter;
         p.launch.meter_memory = settings.meter_memory;
+        p.launch.gpu = gpu;
         Ok(())
     })
 }
@@ -1987,6 +1990,16 @@ pub fn launch(app: App, id: String) -> R<u32> {
             .map_or(0, |b| b.folders.values().map(|m| m.len()).sum::<usize>()),
         t0.elapsed()
     ));
+    match pzmm_core::gpu::apply_for_exe(&line.program, p.launch.gpu) {
+        Ok(true) => logging::info(&format!(
+            "gpu preference applied: {} ({}) for {}",
+            p.launch.gpu.as_str(),
+            p.launch.gpu.windows_reg_value(),
+            line.program.display()
+        )),
+        Ok(false) => {}
+        Err(why) => logging::error(&format!("gpu preference skipped: {why}")),
+    }
     let game = launch::launch(&line, &CANCEL_START).map_err(err)?;
     let without = read_without(&a.folder(&p.id));
     let _ = std::fs::remove_file(a.folder(&p.id).join(WITHOUT_FILE));

@@ -10,6 +10,7 @@ pub mod diagnosis;
 pub mod error;
 pub mod fine;
 pub mod game;
+pub mod gpu;
 pub mod integrity;
 pub mod java_review;
 pub mod jfr;

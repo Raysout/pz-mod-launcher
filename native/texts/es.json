@@ -1775,5 +1775,12 @@
   "home.cat_items": "Objetos",
   "home.cat_collections": "Colecciones",
   "home.viewpoint_btn": "★ Viewpoint + MP",
-  "home.cat_empty": "No hay mods disponibles en esta categoría."
+  "home.cat_empty": "No hay mods disponibles en esta categoría.",
+  "settings.gpu_tag": "Tarjeta gráfica (GPU)",
+  "settings.gpu_help": "Configura la preferencia gráfica de Windows para jre64\\bin\\java.exe antes de lanzar el juego.",
+  "settings.gpu_auto": "Automático (Windows decide)",
+  "settings.gpu_discrete": "Dedicada (alto rendimiento)",
+  "settings.gpu_discrete_named": "Dedicada — {g}",
+  "settings.gpu_integrated": "Integrada (ahorro de energía)",
+  "settings.gpu_integrated_named": "Integrada — {g}"
 }

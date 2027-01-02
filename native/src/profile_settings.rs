@@ -13,6 +13,8 @@ use crate::settings::{POLICIES, ZB_USES};
 use crate::state::{State, attempt, state};
 use crate::{ProfileDraft, ProfileForm, shell, words};
 
+const GPUS: [&str; 3] = ["auto", "discrete", "integrated"];
+
 thread_local! {
     static OF: RefCell<Option<String>> = const { RefCell::new(None) };
     static DRAFTS: RefCell<HashMap<String, (ProfileDraft, ProfileDraft)>> = RefCell::default();
@@ -48,7 +50,7 @@ fn over(draft: ProfileDraft, before: &ProfileDraft, now: &ProfileDraft) -> Profi
             ProfileDraft { $($f: if draft.$f == before.$f { now.$f.clone() } else { draft.$f }),* }
         };
     }
-    each!(name, xmx, extra, zb, policy, meter, memory, probe)
+    each!(name, xmx, gpu, extra, zb, policy, meter, memory, probe)
 }
 
 pub fn save_first(s: &Rc<State>, then: impl FnOnce(&Rc<State>) + Send + 'static) {
@@ -125,6 +127,22 @@ pub fn show(s: &Rc<State>, entered: bool) {
     ui.set_advice_use(using.into());
     ui.set_advice_xmx(xmx.into());
     let at = |all: &[&str], x: &str| all.iter().position(|y| *y == x).unwrap_or(0) as i32;
+    let gpu_options = vec![
+        s.t("settings.gpu_auto").into(),
+        match x.gpus.discrete.as_deref() {
+            Some(name) if !name.is_empty() => s.fill("settings.gpu_discrete_named", &[("g", name)]),
+            _ => s.t("settings.gpu_discrete"),
+        }
+        .into(),
+        match x.gpus.integrated.as_deref() {
+            Some(name) if !name.is_empty() => {
+                s.fill("settings.gpu_integrated_named", &[("g", name)])
+            }
+            _ => s.t("settings.gpu_integrated"),
+        }
+        .into(),
+    ];
+    ui.set_gpus(list(gpu_options));
     ui.set_meters(list(names.into_iter().map(Into::into).collect()));
     let meter = x
         .meter
@@ -133,6 +151,7 @@ pub fn show(s: &Rc<State>, entered: bool) {
     let stored = ProfileDraft {
         name: v.name.as_str().into(),
         xmx: x.xmx.as_str().into(),
+        gpu: at(&GPUS, &x.gpu),
         extra: x.game_extra.as_str().into(),
         zb: at(&ZB_USES, &x.use_zb),
         policy: at(&POLICIES, &x.policy),
@@ -176,6 +195,8 @@ fn save(s: &Rc<State>, d: ProfileDraft, then: impl FnOnce(&Rc<State>) + Send + '
         meter_memory: d.memory,
         meter_options: Vec::new(),
         memory: None,
+        gpu: GPUS[d.gpu as usize].into(),
+        gpus: Default::default(),
     };
     let name = d.name.trim().to_string();
     let new = (!name.is_empty() && Some(&name) != old.as_ref()).then_some(name);

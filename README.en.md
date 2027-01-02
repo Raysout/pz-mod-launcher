@@ -47,6 +47,7 @@ Download the Windows NSIS installer from [Releases](https://github.com/Raysout/p
 - **Own folders**: profiles in `%USERPROFILE%\PZModManager\perfiles`; settings, local lists (`workshop-lists.json`, `viewpoint-catalog.json`), and logs in `%APPDATA%\PZModManager`.
 - **Saves**: copies single-player saves and local host multiplayer worlds to `%USERPROFILE%\PZModManager\copias-partidas`. Restoring always creates a new copy under a new name.
 - **Local mods**: removing a local mod moves it to the **Windows Recycle Bin**.
+- **GPU selection**: when a profile selects a discrete or integrated GPU, the app writes the standard Windows Graphics Settings preference (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences`) for `jre64\bin\java.exe` before launching the game.
 - **Network**: communicates only with Steam (via the running Steam client) and Workshop image hosts. **GitHub update checks, auto-installers, and telemetry are permanently disabled.**
 
 ## Building

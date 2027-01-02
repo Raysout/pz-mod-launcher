@@ -6,7 +6,7 @@ mod linux;
 #[cfg(not(windows))]
 use linux as os;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 #[cfg(windows)]
 use windows as os;
 

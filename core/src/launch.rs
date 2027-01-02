@@ -177,11 +177,16 @@ pub fn build(
             .filter(|a| !is_dangerous_arg(a))
             .cloned(),
     );
-    let env = if native {
+    let mut env = if native {
         native_env(&game.folder, |k| std::env::var(k).ok())
     } else {
         Vec::new()
     };
+    if native && profile.launch.gpu == crate::gpu::GpuPreference::Discrete {
+        env.push(("DRI_PRIME".into(), "1".into()));
+        env.push(("__NV_PRIME_RENDER_OFFLOAD".into(), "1".into()));
+        env.push(("__GLX_VENDOR_LIBRARY_NAME".into(), "nvidia".into()));
+    }
     Ok(LaunchLine {
         program: java,
         args,
