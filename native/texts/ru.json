@@ -1851,5 +1851,15 @@
   "lib.detail_unused_hint": "Не используется ни в одном профиле — кандидат на удаление.",
   "lib.detail_desc": "Описание",
   "lib.open_folder": "Папка",
-  "lib.open_steam_short": "Steam"
+  "lib.open_steam_short": "Steam",
+  "home.cat_trending": "В тренде B42",
+  "home.cat_mp": "Мультиплеер",
+  "home.cat_maps": "Карты",
+  "home.cat_vehicles": "Транспорт",
+  "home.cat_weapons": "Оружие",
+  "home.cat_qol": "QoL и фиксы",
+  "home.cat_items": "Предметы",
+  "home.cat_collections": "Коллекции",
+  "home.viewpoint_btn": "★ Viewpoint + MP",
+  "home.cat_empty": "В этой категории пока нет доступных модов."
 }

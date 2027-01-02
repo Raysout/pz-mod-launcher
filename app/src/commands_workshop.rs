@@ -218,7 +218,7 @@ pub fn featured_refresh(app: App) -> R<Featured> {
             Ok(WorkshopPage::of(p, |id| s.state(id))
                 .items
                 .into_iter()
-                .take(12)
+                .take(24)
                 .map(|e| FeaturedItem {
                     id: e.id,
                     title: e.title,

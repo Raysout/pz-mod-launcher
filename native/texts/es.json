@@ -1765,5 +1765,15 @@
   "lib.detail_unused_hint": "No se usa en ningún perfil — candidato para liberar espacio.",
   "lib.detail_desc": "Descripción",
   "lib.open_folder": "Carpeta",
-  "lib.open_steam_short": "Steam"
+  "lib.open_steam_short": "Steam",
+  "home.cat_trending": "Tendencias B42",
+  "home.cat_mp": "Multijugador",
+  "home.cat_maps": "Mapas",
+  "home.cat_vehicles": "Vehículos",
+  "home.cat_weapons": "Armas",
+  "home.cat_qol": "QoL y mejoras",
+  "home.cat_items": "Objetos",
+  "home.cat_collections": "Colecciones",
+  "home.viewpoint_btn": "★ Viewpoint + MP",
+  "home.cat_empty": "No hay mods disponibles en esta categoría."
 }

@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use pzmm_app::{Count, FeaturedItem, PlaceView, ProfileSummary, Unreadable};
 use pzmm_core::save_copies::{Place, latest_backup_for};
+use pzmm_core::steamworks::{Order, Query};
 use slint::{ComponentHandle, Model};
 
 use crate::order::list;
@@ -15,6 +16,17 @@ use crate::{
     profile, shell, texts, updates, when, workshop,
 };
 
+const HOME_CAT_TAGS: [Option<&str>; 8] = [
+    None,                // 0: Trending B42 (from Featured.mods)
+    Some("Multiplayer"), // 1: Multiplayer
+    Some("Map"),         // 2: Maps
+    Some("Vehicles"),    // 3: Vehicles
+    Some("Weapons"),     // 4: Weapons
+    Some("QoL"),         // 5: QoL
+    Some("Items"),       // 6: Items
+    None,                // 7: Collections (from Featured.collections)
+];
+
 #[derive(Default)]
 struct Desk {
     counts: HashMap<String, Count>,
@@ -23,6 +35,8 @@ struct Desk {
     picked: Option<String>,
     waiting: Vec<String>,
     counting: bool,
+    cat: usize,
+    cat_loading: bool,
 }
 
 thread_local! {
@@ -320,22 +334,113 @@ pub fn show(s: &Rc<State>) {
             .into(),
         );
         ui.set_shelf(if f.mods.is_empty() { 4 } else { 3 });
-        let mods = &f.mods[..f.mods.len().min(10)];
-        for (items, from) in [(mods, Some(1)), (&f.collections[..], None)] {
-            let rows = list(
-                items
-                    .iter()
-                    .enumerate()
-                    .map(|(i, d)| cover(s, d, from.map(|n| n + i), &x.cards))
-                    .collect(),
-            );
-            pictures(&rows, items);
-            match from {
-                Some(_) => ui.set_lead(rows),
-                None => ui.set_collections(rows),
-            }
+        let col_rows = list(
+            f.collections
+                .iter()
+                .take(24)
+                .map(|d| cover(s, d, None, &x.cards))
+                .collect(),
+        );
+        ui.set_collections(col_rows);
+
+        let (cat, loading) = DESK.with_borrow(|d| (d.cat, d.cat_loading));
+        ui.set_cat(cat as i32);
+        ui.set_cat_loading(loading);
+        if loading {
+            return;
         }
+
+        let (items, ranked): (Vec<FeaturedItem>, bool) = match cat {
+            0 => (f.mods.iter().take(24).cloned().collect(), true),
+            7 => (f.collections.iter().take(24).cloned().collect(), false),
+            _ => {
+                let Some(q) = cat_query(cat) else {
+                    ui.set_lead(list(Vec::new()));
+                    return;
+                };
+                let k = steam::key(&q);
+                match x.pages.get(&k) {
+                    Some(page) => (
+                        page.p
+                            .items
+                            .iter()
+                            .take(24)
+                            .map(|e| FeaturedItem {
+                                id: e.id,
+                                title: e.title.clone(),
+                                author: e.author.clone(),
+                                subscribers: e.subscribers,
+                                preview_view: e.preview_view.clone(),
+                                collection: e.collection,
+                                children: e.children.len(),
+                            })
+                            .collect(),
+                        true,
+                    ),
+                    None => (Vec::new(), true),
+                }
+            }
+        };
+
+        let rows = list(
+            items
+                .iter()
+                .enumerate()
+                .map(|(i, d)| cover(s, d, ranked.then_some(i + 1), &x.cards))
+                .collect(),
+        );
+        pictures(&rows, &items);
+        ui.set_lead(rows);
     });
+}
+
+fn cat_query(cat: usize) -> Option<Query> {
+    let tag = HOME_CAT_TAGS.get(cat).copied().flatten()?;
+    Some(Query {
+        text: String::new(),
+        order: Order::Trend,
+        tags: vec!["Build 42".into(), tag.into()],
+        page: 1,
+        collections: false,
+    })
+}
+
+fn pick_cat(s: &Rc<State>, cat: usize) {
+    let cat = cat.min(HOME_CAT_TAGS.len() - 1);
+    let needs_fetch = cat_query(cat).filter(|q| {
+        let k = steam::key(q);
+        STEAM.with_borrow(|x| {
+            x.pages
+                .get(&k)
+                .is_none_or(|p| steam::is_old(s, p.when))
+        })
+    });
+    DESK.with_borrow_mut(|d| {
+        d.cat = cat;
+        d.cat_loading = needs_fetch.is_some();
+    });
+    show(s);
+    if let Some(q) = needs_fetch {
+        let expected = cat;
+        steam::fetch(s, q, move |s, res| {
+            let still = DESK.with_borrow_mut(|d| {
+                if d.cat == expected {
+                    d.cat_loading = false;
+                    true
+                } else {
+                    false
+                }
+            });
+            if still {
+                if let Err(e) = res
+                    && !s.is_demo()
+                {
+                    s.fail(&e);
+                }
+                show(s);
+            }
+        });
+    }
 }
 
 fn pictures(rows: &slint::ModelRc<Cover>, items: &[FeaturedItem]) {
@@ -504,7 +609,28 @@ pub fn connect(s: &Rc<State>) {
             s.fail(&e);
         }
     );
-    on!(ui, on_update, |s| steam::update_featured(&s));
+    on!(ui, on_update, |s| {
+        let cat = DESK.with_borrow(|d| d.cat);
+        if let Some(q) = cat_query(cat) {
+            DESK.with_borrow_mut(|d| d.cat_loading = true);
+            show(&s);
+            steam::fetch(&s, q, move |s, res| {
+                DESK.with_borrow_mut(|d| {
+                    if d.cat == cat {
+                        d.cat_loading = false;
+                    }
+                });
+                if let Err(e) = res {
+                    s.fail(&e);
+                }
+                show(s);
+            });
+        } else {
+            steam::update_featured(&s);
+        }
+    });
+    on!(ui, on_set_cat, |s, cat| pick_cat(&s, cat.max(0) as usize));
+    on!(ui, on_open_viewpoint, |s| workshop::go_viewpoint(&s));
     on!(ui, on_open_item, |s, id, collection| workshop::go(
         &s,
         id.parse().ok(),

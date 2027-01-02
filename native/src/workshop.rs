@@ -187,6 +187,17 @@ pub fn go(s: &Rc<State>, id: Option<u64>, collection: bool) {
     }
 }
 
+pub fn go_viewpoint(s: &Rc<State>) {
+    WANTED.set(None);
+    let shell = s.ui.global::<Shell>();
+    if shell.get_screen() != Screen::Workshop {
+        shell.set_screen(Screen::Workshop);
+    } else {
+        enter(s);
+    }
+    s.ui.global::<Ws>().invoke_set_list_mode(3, "".into());
+}
+
 #[cfg(feature = "demo")]
 pub fn go_to(s: &Rc<State>, id: &str) {
     if let Ok(id) = id.parse() {

@@ -19,10 +19,11 @@ export global Home {
     in property <bool> has-active; in property <HomeTab> active; in property <[HomeTab]> others;
     in property <[Broken]> broken; in property <bool> busy; in property <string> running;
     in property <int> shelf; in property <string> read; in property <string> error; in property <bool> updating;
+    in property <int> cat; in property <bool> cat-loading;
     in property <[Cover]> lead; in property <[Cover]> collections; in property <string> bisect;
     in-out property <bool> creating; in-out property <bool> importing; in-out property <string> name; in-out property <bool> do-import; in-out property <length> top;
     callback entered(); callback pick(string); callback open(string); callback play(string); callback conflicts(string); callback console(); callback open-create(); callback create(); callback open-folder(string);
-    callback update(); callback open-item(string, bool); callback workshop(bool); callback open-zb(); callback open-saves(); callback resume();
+    callback update(); callback set-cat(int); callback open-viewpoint(); callback open-item(string, bool); callback workshop(bool); callback open-zb(); callback open-saves(); callback resume();
 }
 
 component Said inherits Rectangle {
@@ -235,34 +236,40 @@ component OtherProfilesGrid inherits Rectangle {
 
 component Desk inherits Rectangle {
     property <bool> first: Home.loaded && !Home.has-active;
+    property <bool> wide-welcome: self.width >= 900px;
     property <length> w: self.width - 48px;
     height: inner.preferred-height + Theme.hair; vertical-stretch: 0;
     inner := VerticalLayout {
-        x: 24px; y: 0; width: root.w; padding-top: 18px; padding-bottom: 14px; spacing: 12px; alignment: start;
+        x: 24px; y: 0; width: root.w; padding-top: 16px; padding-bottom: 14px; spacing: 10px; alignment: start;
         top := Rectangle {
             height: max(title-col.preferred-height, head-acts.preferred-height); vertical-stretch: 0;
             title-col := VerticalLayout {
                 x: 0; y: 0; width: max(180px, parent.width - head-acts.preferred-width - 16px); spacing: 4px; alignment: start;
                 T { text: root.first ? Tr.t("home.new_hello") : Tr.t("home.your_profiles"); size: 22px; weight: 600; lh: 27px; }
                 if Home.known : SystemMeta { }
+                if root.first && !Home.creating && !Home.importing : T {
+                    width: min(wide.natural, parent.width);
+                    text: Tr.t("empty.profiles.text"); size: 12.5px; wrap: true; tone: Theme.c.ink_2;
+                }
             }
             head-acts := HorizontalLayout {
-                x: parent.width - self.preferred-width; y: 0; width: self.preferred-width; height: self.preferred-height; spacing: 6px;
+                x: parent.width - self.preferred-width; y: root.first ? (parent.height - self.preferred-height) / 2 : 0px;
+                width: self.preferred-width; height: self.preferred-height; spacing: 8px;
+                if root.first && root.wide-welcome && !Home.creating && !Home.importing : Btn { height: 36px; primary: true; pad: 16px; size: 13.5px; weight: 600; icon: @image-url("icons/plus-2.svg"); icon-size: 16px; space: 7px; text: Tr.t("home.create_first"); clicked => { Home.open-create(); } }
+                if root.first && root.wide-welcome && !Home.creating && !Home.importing : Mid { Btn { height: 36px; pad: 14px; icon: @image-url("icons/file-up-1_75.svg"); icon-size: 14px; text: Tr.t("share.import"); clicked => { Home.importing = true; } } }
                 if !root.first && !Home.creating && !Home.importing : Btn { icon: @image-url("icons/plus-2.svg"); text: Tr.t("nav.new"); clicked => { Home.open-create(); } }
                 if !root.first && !Home.creating && !Home.importing : Btn { icon: @image-url("icons/file-up-1_75.svg"); text: Tr.t("share.import"); clicked => { Home.importing = true; } }
             }
         }
-        if root.first && !Home.creating && !Home.importing : VerticalLayout {
-            T { width: min(wide.natural, root.w); text: Tr.t("empty.profiles.text"); wrap: true; tone: Theme.c.ink_2; }
-            HorizontalLayout { padding-top: 12px; spacing: 8px; alignment: start;
-                Btn { height: 42px; primary: true; pad: 22px; size: 15px; weight: 600; icon: @image-url("icons/plus-2.svg"); icon-size: 18px; space: 9px; text: Tr.t("home.create_first"); clicked => { Home.open-create(); } }
-                Mid { Btn { big: true; icon: @image-url("icons/file-up-1_75.svg"); icon-size: 15px; text: Tr.t("share.import"); clicked => { Home.importing = true; } } }
-            }
+        if root.first && !root.wide-welcome && !Home.creating && !Home.importing : HorizontalLayout {
+            padding-top: 2px; spacing: 8px; alignment: start;
+            Btn { height: 36px; primary: true; pad: 16px; size: 13.5px; weight: 600; icon: @image-url("icons/plus-2.svg"); icon-size: 16px; space: 7px; text: Tr.t("home.create_first"); clicked => { Home.open-create(); } }
+            Mid { Btn { height: 36px; pad: 14px; icon: @image-url("icons/file-up-1_75.svg"); icon-size: 14px; text: Tr.t("share.import"); clicked => { Home.importing = true; } } }
         }
         if Home.creating : Create { }
         if Home.importing : ImportForm { room: root.w; }
     }
-    Measure { wide := Ink { text: "00000000000000000000000000000000000000000000000000000000000000"; } }
+    Measure { wide := Ink { text: "00000000000000000000000000000000000000000000000000000000000000000000000000"; } }
     Line { x: 0; y: root.height - self.height; width: root.width; }
 }
 
@@ -289,32 +296,62 @@ export component CoverCard inherits Press {
     if root.ring : Ring { }
 }
 
-component GhostRow inherits Rectangle {
-    property <length> cover-w: max(168px, min(Win.width * 0.135, 200px));
-    property <length> img-h: cover-w * 9 / 16;
-    height: img-h + 48px; vertical-stretch: 0; clip: true;
-    for i in 5 : Rectangle {
-        x: i * (root.cover-w + 14px); y: 0; width: root.cover-w; height: root.height;
-        Rectangle { x: 0; y: 0; width: parent.width; height: root.img-h; border-radius: 4px; background: Theme.c.surface_3; }
-        Rectangle { x: 0; y: root.img-h + 10px; width: parent.width * 0.72; height: 9px; border-radius: 4px; background: Theme.c.surface_3; }
+component GhostGrid inherits Rectangle {
+    property <length> gap: 14px;
+    property <int> cols: max(2, floor((self.width + gap) / 264px));
+    property <length> card-w: (self.width - (cols - 1) * gap) / cols;
+    property <length> img-h: card-w * 9 / 16;
+    property <length> card-h: img-h + 52px;
+    property <int> count: cols * 2;
+    property <int> rows: 2;
+    height: rows * card-h + (rows - 1) * gap; vertical-stretch: 0; clip: true;
+    for i in root.count : Rectangle {
+        x: mod(i, root.cols) * (root.card-w + root.gap);
+        y: floor(i / root.cols) * (root.card-h + root.gap);
+        width: root.card-w; height: root.card-h;
+        Rectangle { x: 0; y: 0; width: parent.width; height: root.img-h; border-radius: 5px; background: Theme.c.surface_3; }
+        Rectangle { x: 0; y: root.img-h + 10px; width: parent.width * 0.74; height: 10px; border-radius: 4px; background: Theme.c.surface_3; }
         Rectangle { x: 0; y: root.img-h + 29px; width: parent.width * 0.48; height: 8px; border-radius: 4px; background: Theme.c.surface_3; }
     }
 }
 
-component Shelf inherits Rectangle {
+component CoverGrid inherits Rectangle {
     in property <[Cover]> covers;
-    property <length> cover-w: max(168px, min(Win.width * 0.135, 200px));
-    property <length> cover-h: cover-w * 9 / 16 + 50px;
-    property <length> wide: covers.length > 0 ? covers.length * (cover-w + 14px) - 14px : 0px;
-    property <bool> over: wide > self.width;
-    property <length> goal; property <float> t: 1; property <length> from;
-    height: cover-h + 6px + (over ? 10px : 0px);
-    public function move(way: int) { let at = view.content-x; from = at; goal = max(root.width - wide, min(0px, at - way * root.width * 0.8)); t = 0; if (Theme.moves) { slide.running = true; } else { view.content-x = goal; } }
-    public function reset() { slide.running = false; view.content-x = 0px; }
-    slide := Timer { interval: 16ms; running: false; triggered => { root.t = min(1, root.t + 0.06); view.content-x = root.from + (root.goal - root.from) * (1 - (1 - root.t) * (1 - root.t) * (1 - root.t)); if (root.t >= 1) { self.running = false; } } }
-    view := Flickable { x: 0; y: 0; width: root.width; height: root.cover-h + 6px; interactive: false; content-width: max(root.wide, self.width); content-height: self.height;
-        for c[i] in root.covers : CoverCard { x: i * (root.cover-w + 14px); y: 0; width: root.cover-w; c: c; clicked => { Home.open-item(c.id, c.collection); } } }
-    if root.over : SideBar { x: 0; y: root.cover-h + 6px; width: root.width; content: root.wide; left <=> view.content-x; }
+    property <length> gap: 14px;
+    property <int> cols: max(2, floor((self.width + gap) / 264px));
+    property <length> card-w: (self.width - (cols - 1) * gap) / cols;
+    property <length> img-h: card-w * 9 / 16;
+    property <length> card-h: img-h + 54px;
+    property <int> rows: covers.length > 0 ? ceil(covers.length / cols) : 0;
+    height: rows > 0 ? rows * card-h + (rows - 1) * gap : 0px;
+    vertical-stretch: 0;
+    for c[i] in root.covers : CoverCard {
+        x: mod(i, root.cols) * (root.card-w + root.gap);
+        y: floor(i / root.cols) * (root.card-h + root.gap);
+        width: root.card-w;
+        img-h: root.img-h;
+        c: c;
+        clicked => { Home.open-item(c.id, c.collection); }
+    }
+}
+
+component CatPill inherits Press {
+    in property <string> text; in property <bool> on; in property <bool> accent;
+    name: text; height: 28px; width: lbl.natural + 22px; horizontal-stretch: 0; vertical-stretch: 0;
+    accessible-role: tab; accessible-item-selected: on;
+    Plate {
+        at: root.absolute-position; w: root.width; h: root.height;
+        border-radius: Theme.radius; border-width: Theme.hair;
+        border-color: root.on ? Theme.c.accent : root.accent ? Theme.c.accent.with-alpha(0.45) : root.hover ? Theme.c.line_strong : Theme.c.line;
+        background: root.on ? Theme.c.accent_soft : root.accent ? Theme.c.accent_soft.with-alpha(0.45) : root.hover ? Theme.c.surface_2 : Theme.c.surface;
+        animate background, border-color { duration: Theme.fast; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    }
+    lbl := Ink {
+        x: 11px; y: (root.height - self.height) / 2; width: self.natural;
+        text: root.text; size: 12px; weight: root.on || root.accent ? 600 : 500;
+        tone: root.on || root.accent ? Theme.c.accent : root.hover ? Theme.c.ink : Theme.c.ink_2;
+    }
+    if root.ring : Ring { }
 }
 
 component Divide inherits Rectangle { width: 9px; horizontal-stretch: 0; Plate { at: { x: root.absolute-position.x + 4px, y: root.absolute-position.y + 6px }; x: 4px; y: 6px; w: 1px; h: 16px; background: Theme.c.line; } }
@@ -328,22 +365,7 @@ component Note inherits Rectangle {
     button := HorizontalLayout { x: root.width - 16px - Theme.hair - self.width; y: (root.height - 28px) / 2; width: self.preferred-width; height: 28px; @children }
 }
 
-component StripToggle inherits Press {
-    in property <string> text; in property <bool> on;
-    name: text; height: 24px; width: lbl.natural + 18px; horizontal-stretch: 0; vertical-stretch: 0;
-    accessible-role: tab; accessible-item-selected: on;
-    Plate {
-        at: root.absolute-position; w: root.width; h: root.height;
-        border-radius: Theme.radius; border-width: Theme.hair;
-        border-color: root.on ? Theme.c.line_strong : transparent;
-        background: root.on ? Theme.c.surface_3 : root.hover ? Theme.c.surface_2 : transparent;
-    }
-    lbl := Ink { x: 9px; y: (root.height - self.height) / 2; width: self.natural; text: root.text; size: 11.5px; weight: root.on ? 600 : 500; tone: root.on || root.hover ? Theme.c.ink : Theme.c.ink_2; }
-    if root.ring : Ring { }
-}
-
 export component HomeScreen inherits Rectangle {
-    property <bool> show-collections;
     init => { Home.entered(); }
     list := Fluid { width: root.width; height: root.height; content: all.preferred-height; top <=> Home.top;
         all := VerticalLayout { x: 0; y: 0; width: list.inner; height: self.preferred-height; alignment: start;
@@ -371,32 +393,46 @@ export component HomeScreen inherits Rectangle {
                     }
                 }
 
-                // 3. Compact Workshop strip
-                if Home.shelf == 3 : VerticalLayout { spacing: 10px;
+                // 3. Full-page categorized Workshop showcase (Variant A)
+                if Home.shelf == 3 : VerticalLayout { spacing: 12px;
                     Rectangle { height: 28px; vertical-stretch: 0;
                         HorizontalLayout { x: 0; y: 0; height: 28px; spacing: 10px; alignment: start;
                             Mid { T { text: Tr.t("home.workshop_strip"); size: 15px; weight: 600; } }
-                            if Home.collections.length > 0 : Mid {
-                                HorizontalLayout { spacing: 2px;
-                                    StripToggle { text: Tr.t("home.strip_mods"); on: !root.show-collections; clicked => { root.show-collections = false; strip.reset(); } }
-                                    StripToggle { text: Tr.t("home.strip_collections"); on: root.show-collections; clicked => { root.show-collections = true; strip.reset(); } }
+                            if Home.read != "" && list.inner >= 920px : Mid {
+                                HorizontalLayout {
+                                    if Home.error != "" : Icon { y: 2px; size: 13px; source: @image-url("icons/circle-x-2.svg"); tint: Theme.c.danger; }
+                                    if Home.error != "" : T { text: " " + Tr.t("home.not_updated"); size: 11.5px; tone: Theme.c.danger; }
+                                    if Home.error != "" : T { text: " · "; size: 11.5px; tone: Theme.c.ink_3; }
+                                    T { text: Home.read; size: 11.5px; tone: Theme.c.ink_3; }
                                 }
                             }
                         }
-                        HorizontalLayout { x: parent.width - self.preferred-width; y: 0; width: self.preferred-width; height: 28px; spacing: 2px;
-                            if Home.read != "" && list.inner >= 920px : HorizontalLayout { padding-right: 4px; Mid { HorizontalLayout {
-                                if Home.error != "" : Icon { y: 2px; size: 13px; source: @image-url("icons/circle-x-2.svg"); tint: Theme.c.danger; }
-                                if Home.error != "" : T { text: " " + Tr.t("home.not_updated"); size: 11.5px; tone: Theme.c.danger; }
-                                if Home.error != "" : T { text: " · "; size: 11.5px; tone: Theme.c.ink_3; }
-                                T { text: Home.read; size: 11.5px; tone: Theme.c.ink_3; } } } }
+                        HorizontalLayout { x: parent.width - self.preferred-width; y: 0; width: self.preferred-width; height: 28px; spacing: 4px;
                             if Home.read != "" : Btn { subtle: true; pad: 6px; icon: @image-url("icons/refresh-cw-1_75.svg"); name: Tr.t("home.update"); tip: Tr.t("home.update_note"); enabled: !Home.updating; turn: Home.updating && Theme.moves ? mod(animation-tick(), 900ms) / 900ms * 1turn : 0deg; clicked => { Home.update(); } }
-                            Btn { subtle: true; pad: 6px; icon: @image-url("icons/chevron-left-1_75.svg"); icon-size: 16px; name: Tr.t("home.older"); clicked => { strip.move(-1); } }
-                            Btn { subtle: true; pad: 6px; icon: @image-url("icons/chevron-right-1_75.svg"); icon-size: 16px; name: Tr.t("home.next_many"); clicked => { strip.move(1); } }
                             Divide { }
-                            Btn { subtle: true; after-size: 14px; after: @image-url("icons/arrow-right-1_75.svg"); text: root.show-collections ? Tr.t("home.show_collections") : Tr.t("home.show_workshop"); clicked => { Home.workshop(root.show-collections); } }
+                            Btn { subtle: true; after-size: 14px; after: @image-url("icons/arrow-right-1_75.svg"); text: Home.cat == 7 ? Tr.t("home.show_collections") : Tr.t("home.show_workshop"); clicked => { Home.workshop(Home.cat == 7); } }
                         }
                     }
-                    strip := Shelf { width: list.inner - 48px; covers: root.show-collections ? Home.collections : Home.lead; }
+
+                    // Category pills bar
+                    FlexboxLayout {
+                        width: list.inner - 48px; height: self.preferred-height;
+                        spacing-horizontal: 6px; spacing-vertical: 6px;
+                        alignment: start; cross-axis-alignment: start; cross-axis-line-alignment: start;
+                        CatPill { text: Tr.t("home.cat_trending"); on: Home.cat == 0; clicked => { Home.set-cat(0); } }
+                        CatPill { text: Tr.t("home.cat_mp"); on: Home.cat == 1; clicked => { Home.set-cat(1); } }
+                        CatPill { text: Tr.t("home.cat_maps"); on: Home.cat == 2; clicked => { Home.set-cat(2); } }
+                        CatPill { text: Tr.t("home.cat_vehicles"); on: Home.cat == 3; clicked => { Home.set-cat(3); } }
+                        CatPill { text: Tr.t("home.cat_weapons"); on: Home.cat == 4; clicked => { Home.set-cat(4); } }
+                        CatPill { text: Tr.t("home.cat_qol"); on: Home.cat == 5; clicked => { Home.set-cat(5); } }
+                        CatPill { text: Tr.t("home.cat_items"); on: Home.cat == 6; clicked => { Home.set-cat(6); } }
+                        if Home.collections.length > 0 : CatPill { text: Tr.t("home.cat_collections"); on: Home.cat == 7; clicked => { Home.set-cat(7); } }
+                        CatPill { text: Tr.t("home.viewpoint_btn"); accent: true; clicked => { Home.open-viewpoint(); } }
+                    }
+
+                    if Home.cat-loading : GhostGrid { width: list.inner - 48px; }
+                    if !Home.cat-loading && Home.lead.length > 0 : CoverGrid { width: list.inner - 48px; covers: Home.lead; }
+                    if !Home.cat-loading && Home.lead.length == 0 : T { text: Tr.t("home.cat_empty"); tone: Theme.c.ink_3; }
                 }
                 if Home.shelf != 3 : VerticalLayout { spacing: 10px;
                     Rectangle { height: 28px; vertical-stretch: 0;
@@ -409,7 +445,7 @@ export component HomeScreen inherits Rectangle {
                             Btn { subtle: true; after-size: 14px; after: @image-url("icons/arrow-right-1_75.svg"); text: Tr.t("home.show_workshop"); clicked => { Home.workshop(false); } }
                         }
                     }
-                    if Home.shelf == 0 : GhostRow { width: list.inner - 48px; }
+                    if Home.shelf == 0 : GhostGrid { width: list.inner - 48px; }
                     if Home.shelf == 1 : Note { error: true; title: Tr.t("home.no_steam"); text: Home.error; Btn { icon: @image-url("icons/refresh-cw-1_75.svg"); text: Tr.t("home.retry"); clicked => { Home.update(); } } }
                     if Home.shelf == 2 : Note { title: Tr.t("home.invitation"); text: Tr.t("home.invitation_note"); Btn { text: Tr.t("home.show_featured"); clicked => { Home.update(); } } }
                     if Home.shelf == 4 : T { text: Tr.t("home.shelf_empty"); tone: Theme.c.ink_3; }

@@ -1765,5 +1765,15 @@
   "lib.detail_unused_hint": "Not used in any profile — safe candidate to remove.",
   "lib.detail_desc": "Description",
   "lib.open_folder": "Folder",
-  "lib.open_steam_short": "Steam"
+  "lib.open_steam_short": "Steam",
+  "home.cat_trending": "Trending B42",
+  "home.cat_mp": "Multiplayer",
+  "home.cat_maps": "Maps",
+  "home.cat_vehicles": "Vehicles",
+  "home.cat_weapons": "Weapons",
+  "home.cat_qol": "QoL & Fixes",
+  "home.cat_items": "Items",
+  "home.cat_collections": "Collections",
+  "home.viewpoint_btn": "★ Viewpoint + MP",
+  "home.cat_empty": "No mods available in this category yet."
 }
