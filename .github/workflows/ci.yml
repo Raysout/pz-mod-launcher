@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'stage-*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup component add clippy
+
+      - name: Test and clippy (core & app)
+        run: |
+          cargo test
+          cargo clippy --all-targets -- -D warnings
+
+      - name: Test and clippy (native live mode)
+        shell: pwsh
+        env:
+          SLINT_LIVE_PREVIEW: '1'
+        run: |
+          Push-Location native
+          cargo test --features live
+          cargo clippy --bins --features live -- -D warnings
+          cargo clippy --bins --features "demo,live" -- -D warnings
+          Pop-Location
+
+      - name: Build performance meter JARs
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - run: sh meter/build.sh
+        shell: bash

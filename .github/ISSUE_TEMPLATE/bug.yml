@@ -6,7 +6,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected and what the app did instead.
+      description: What you did, what you expected, and what the app did instead.
     validations:
       required: true
   - type: textarea
@@ -19,31 +19,31 @@ body:
   - type: input
     id: app
     attributes:
-      label: App version
-      description: Settings → Version
-      placeholder: 0.2.0
+      label: App version / commit
+      description: Shown in the bottom-right status bar
+      placeholder: 0.9.2
     validations:
       required: true
   - type: input
     id: game
     attributes:
       label: Project Zomboid version
-      placeholder: 42.22.2
+      placeholder: 42.23.0
   - type: input
     id: zb
     attributes:
       label: ZombieBuddy version
-      description: Leave empty if it isn't installed.
+      description: Leave empty if not installed.
   - type: textarea
     id: log
     attributes:
       label: Log
       description: |
-        Help → Asking for help → Open the logs folder, and drag that day's file here.
-        It contains your folder paths, but no keys or passwords.
+        Settings → Help → Open the logs folder, and attach that day's log file.
+        It contains local folder paths, but no keys or passwords.
   - type: textarea
     id: crash
     attributes:
       label: Crash report
-      description: If the game failed, paste what "Copy report" gives you in the profile's Console tab.
+      description: If the game failed, paste the output of "Copy report" from Profile → Check → Console.
       render: text
