@@ -203,7 +203,7 @@ component HeadRow inherits Rectangle {
                 more := Small { icon: @image-url("icons/ellipsis-2.svg"); tip: Tr.t("sections.menu"); accessible-expandable: true; showing: menu.is-open; clicked => { menu.show(); }
                     menu := PopupWindow { x: 24px - 220px; y: 28px; width: 220px; height: 38px + 2 * Theme.hair; close-policy: no-auto-close;
                         Keys { key-pressed(e) => { if (e.text == Key.Escape) { menu.close(); return accept; } reject }
-                            Sheet { Option { x: 6px + Theme.hair; y: 6px + Theme.hair; width: 208px - 2 * Theme.hair; text: Tr.t("sections.sort_this"); enabled: !Profile.taken && root.m.total > 1; init => { self.take-focus(); } clicked => { menu.close(); Order.sort-section(root.k); } } } } } } } }
+                            Sheet { Option { x: 6px + Theme.hair; y: 6px + Theme.hair; width: 208px - 2 * Theme.hair; text: Tr.t("sections.sort_this"); enabled: !Profile.taken && root.m.total > 1; init => { self.take-focus(); } clicked => { Order.sort-section(root.k); menu.close(); } } } } } } } }
         }
     }
 }
@@ -277,14 +277,14 @@ component Bulk inherits Btn {
     menu := PopupWindow { x: 0; y: 32px; width: 300px; height: root.tall; close-policy: no-auto-close;
         Keys { init => { self.focus(); } key-pressed(e) => { if (e.text == Key.Escape) { menu.close(); return accept; } reject }
             Sheet { width: 300px; height: root.tall;
-                all-on := Option { x: 6px + Theme.hair; y: 6px + Theme.hair; width: (root.inner - 4px) / 2; text: Tr.t("select.all_on"); enabled: !Profile.taken; clicked => { menu.close(); Order.bulk(-1, true); } }
-                Option { x: all-on.x + all-on.width + 4px; y: all-on.y; width: all-on.width; text: Tr.t("select.all_off"); enabled: !Profile.taken; clicked => { menu.close(); Order.bulk(-1, false); } }
+                all-on := Option { x: 6px + Theme.hair; y: 6px + Theme.hair; width: (root.inner - 4px) / 2; text: Tr.t("select.all_on"); enabled: !Profile.taken; clicked => { Order.bulk(-1, true); menu.close(); } }
+                Option { x: all-on.x + all-on.width + 4px; y: all-on.y; width: all-on.width; text: Tr.t("select.all_off"); enabled: !Profile.taken; clicked => { Order.bulk(-1, false); menu.close(); } }
                 Line { x: 6px + Theme.hair; y: all-on.y + 32px; width: root.inner; }
                 for c[i] in ["blocks", "warning", "java", "lua", "map", "vehicle"] : Rectangle { x: 6px + Theme.hair; y: all-on.y + 38px + Theme.hair + i * 28px; width: root.inner; height: 28px;
                     what := T { x: 6px; y: (28px - self.height) / 2; width: self.natural; text: Tr.t("select.cat." + c); size: 12.5px; }
                     T { x: 6px + what.natural + space.natural; y: what.y; width: self.natural; text: Order.categories[i]; num: true; size: 12.5px; tone: Theme.c.ink_3; } space := Ink { visible: false; width: 0px; height: 0px; text: " "; size: 12.5px; }
-                    Option { x: root.inner - root.off-w - 4px - root.on-w; y: 1px; width: root.on-w; text: Tr.t("select.set_enabled"); enabled: Order.categories[i] > 0 && !Profile.taken; clicked => { menu.close(); Order.bulk(i, true); } }
-                    Option { x: root.inner - root.off-w; y: 1px; width: root.off-w; text: Tr.t("select.disable"); enabled: Order.categories[i] > 0 && !Profile.taken; clicked => { menu.close(); Order.bulk(i, false); } } }
+                    Option { x: root.inner - root.off-w - 4px - root.on-w; y: 1px; width: root.on-w; text: Tr.t("select.set_enabled"); enabled: Order.categories[i] > 0 && !Profile.taken; clicked => { Order.bulk(i, true); menu.close(); } }
+                    Option { x: root.inner - root.off-w; y: 1px; width: root.off-w; text: Tr.t("select.disable"); enabled: Order.categories[i] > 0 && !Profile.taken; clicked => { Order.bulk(i, false); menu.close(); } } }
                 property <length> under: all-on.y + 38px + Theme.hair + 6 * 28px;
                 if Order.filter-note != "" : T { x: 12px + Theme.hair; y: under + 6px; width: root.inner - 12px; text: Order.filter-note; size: 11.5px; wrap: true; tone: Theme.c.ink_2; }
                 T { x: 12px + Theme.hair; y: under + 6px + (Order.filter-note != "" ? filter.height + 8px : 0px); width: root.inner - 12px; text: Tr.t("select.several"); size: 11.5px; wrap: true; tone: Theme.c.ink_2; } } } }
@@ -297,8 +297,8 @@ component More inherits Btn {
     property <length> list-tall: min(224px, (Order.sections.length + 1) * 28px); property <length> hr: 12px + Theme.hair;
     property <length> tall: 12px + 2 * Theme.hair + 28px + hr + 28px + (!with-sections ? 28px : 0px) + (moving ? hr + 20.67px + list-tall : 0px);
     function act(i: int) {
-        menu.close();
         if (i == 0) { Order.toggle-manual(); } else if (i == 1) { Order.new-section(); } else if (!with-sections) { Order.from-categories(); } else { Order.assign(i - 2); }
+        menu.close();
     }
     function open() { root.lit = 0; menu.show(); }
     showing: menu.is-open; clicked => { open(); }

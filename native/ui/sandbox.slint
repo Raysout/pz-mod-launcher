@@ -24,7 +24,7 @@ component CopyItem inherits Rectangle {
 component CopyMenu inherits Btn {
     icon: @image-url("icons/copy-1_75.svg"); text: Tr.t("sb.copy"); after: @image-url("icons/chevron-down-2.svg"); property <int> lit; property <int> asked: Sand.menus;
     showing: menu.is-open; function open() { root.lit = -1; menu.show(); } clicked => { open(); } changed asked => { if (asked > 0) { open(); } }
-    function act(i: int) { menu.close(); Sand.copy(i); }
+    function act(i: int) { Sand.copy(i); menu.close(); }
     Measure { lines := VerticalLayout { width: 294px; for k in ["ini", "lua", "cfg", "mods"] : T { width: 294px; text: Tr.t("sb.copy." + k + "_help"); size: 11.5px; wrap: true; } } }
     menu := PopupWindow { x: root.width - 320px; y: 32px; width: 320px; height: 134.5px + lines.preferred-height; close-policy: no-auto-close;
         Keys { init => { self.focus(); }

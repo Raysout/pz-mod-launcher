@@ -381,7 +381,7 @@ export component Select inherits Rectangle {
             keys := Keys {
                 init => { self.focus(); }
                 key-pressed(e) => {
-                    if (e.text == Key.Return || e.text == " ") { list.close(); root.picked(root.on); return accept; }
+                    if (e.text == Key.Return || e.text == " ") { root.picked(root.on); list.close(); return accept; }
                     if (e.text == Key.Escape || e.text == Key.Tab) { list.close(); return accept; }
                     if (root.to(root.on, e) >= 0) { root.on = root.to(root.on, e); all.reveal(); return accept; }
                     accept
@@ -395,7 +395,7 @@ export component Select inherits Rectangle {
                     property <bool> title: root.levels[i] == 1; property <bool> lit: i == root.on && !title;
                     height: title ? 22px : 25px; background: lit ? (Theme.dark ? #c3c3c3 : #767676) : transparent;
                     Ink { x: title ? 14px - Theme.hair : root.levels[i] == 2 ? 32px - Theme.hair : 12px; y: (parent.height - self.a - self.d) / 2 + self.a - self.base; width: parent.width - self.x; text: o; num: root.num; size: root.size; weight: title ? 700 : 400; tone: lit ? (Theme.dark ? #101010 : #ffffff) : Theme.c.ink; }
-                    TouchArea { enabled: !title; moved => { root.on = i; } pointer-event(e) => { if (e.kind == PointerEventKind.move) { root.on = i; } } clicked => { list.close(); root.picked(i); } }
+                    TouchArea { enabled: !title; moved => { root.on = i; } pointer-event(e) => { if (e.kind == PointerEventKind.move) { root.on = i; } } clicked => { root.picked(i); list.close(); } }
                 } }
             }
         }
@@ -516,7 +516,7 @@ export component Ask inherits Rectangle {
                 T { x: 12px + Theme.hair; y: 10px + Theme.hair; width: 300px - 24px - 2 * Theme.hair; text: root.text; size: 12.5px; wrap: true; }
                 HorizontalLayout { x: 12px + Theme.hair; y: root.tall - 38px - Theme.hair; width: 300px - 24px - 2 * Theme.hair; height: 28px; spacing: 6px; alignment: end;
                     cancel := Btn { text: Tr.t("common.cancel"); clicked => { box.close(); } init => { self.take-focus(); } }
-                    Btn { text: root.yes; danger: root.danger; line: root.danger ? Theme.c.danger.mix(Theme.c.line_strong, 45%) : Theme.c.line_strong; enabled: !root.blocked; clicked => { box.close(); root.accepted(); } } } }
+                    Btn { text: root.yes; danger: root.danger; line: root.danger ? Theme.c.danger.mix(Theme.c.line_strong, 45%) : Theme.c.line_strong; enabled: !root.blocked; clicked => { root.accepted(); box.close(); } } } }
         }
     }
 }
